@@ -61,6 +61,10 @@ jobs:
       # 강의 짝)을 지킨다. 강의 파일이 실제로 있는지는 아래 판 `lectures` 가 본다.
       - name: 리포트 판정 규칙이 정한 대로다
         run: node tests/engine-rules.js
+      # 분석 파이프라인의 첫 칸(ETL)이 온라인 ↔ 종이(OMR) 응답을 같은 꼴로 펴는가.
+      # 예전 --demo 는 /tmp 의 실제 학생 기록을 찾다가 «생략» 으로 조용히 끝났다(2026-12-10).
+      - name: 응답 정리(ETL)가 온라인 · 종이를 같은 꼴로 편다 (가상 응답)
+        run: python3 kmchc_etl.py --items items.json --demo
       - name: 바깥 글꼴이 첫 화면을 막지 않는다
         run: python3 tools/font_block.py --check
 

@@ -12,7 +12,12 @@ Stage 1 산출물. 두 경로의 응답을 하나의 분석가능 표로 통합�
 
 사용 예
   python kmchc_etl.py --items items.json --sheet 결과_export.csv --out-long long.csv --out-wide wide.csv
-  python kmchc_etl.py --items items.json --demo          # 골든 샘플 자체검증
+  python kmchc_etl.py --items items.json --demo          # 가상 골든으로 자체검증(어긋나면 종료 코드 1)
+
+2026-12-10: --demo 가 /tmp/_b64.txt(어디에도 없는 실제 학생 응답)를 찾다가 «데모 생략»
+으로 조용히 끝나던 것을, 문항 표에서 지은 **가상 응답**으로 돌게 바꿨다. 판(CI)이
+부른다 — 온라인 ↔ OMR 왕복이 어긋나면 빨간불. 시트의 «경로»(online/omr/restore) ·
+«문항판» 칸이 있으면 long 표의 source · items_ver 에 싣는다(없으면 online · 빈칸).
 """
 import json, csv, base64, argparse, sys, os
 
@@ -152,7 +157,8 @@ def cell_rows(answers, it, qno, smeta):
     return out
 
 LONG_COLS = ["student_id","grade","source","item_id","q_no","block","kind","construct",
-             "cell_id","cell_role","raw","scored","label","correct","misconception","confidence","is_fake","dwell_ms","answer_at_ms"]
+             "cell_id","cell_role","raw","scored","label","correct","misconception","confidence","is_fake","dwell_ms","answer_at_ms",
+             "items_ver"]   # 2026-12-10 끝에 더함 — 시트 «문항판». 문항이 바뀌면 옛 응답과 가를 수 있다
 
 def to_long(answers, items, qidx, smeta):
     rt = answers.get("_rt") if isinstance(answers.get("_rt"), dict) else {}
@@ -182,6 +188,8 @@ def process_sheet_csv(path, items, qidx, include_demo=False):
     ci_id =_find_col(header,["ID","id","student_id"])
     ci_gr =_find_col(header,["학년","grade"])
     ci_kind=_find_col(header,["구분"])
+    ci_route=_find_col(header,["경로","route"])
+    ci_ver=_find_col(header,["문항판","items_ver"])
     if ci_ans<0: raise ValueError("'응답원본' 컬럼을 찾지 못했습니다.")
     for r in rd[1:]:
         if not include_demo and ci_kind>=0 and len(r)>ci_kind and str(r[ci_kind]).strip()=="데모":
@@ -191,7 +199,9 @@ def process_sheet_csv(path, items, qidx, include_demo=False):
         try: ans=decode_b64(blob)
         except Exception as e: print("  [건너뜀] 디코드 실패:",e,file=sys.stderr); continue
         sm={"student_id": r[ci_id] if ci_id>=0 and len(r)>ci_id else "",
-            "grade": r[ci_gr] if ci_gr>=0 and len(r)>ci_gr else "", "source":"online"}
+            "grade": r[ci_gr] if ci_gr>=0 and len(r)>ci_gr else "",
+            "source": (r[ci_route].strip() if ci_route>=0 and len(r)>ci_route and r[ci_route].strip() else "online"),
+            "items_ver": r[ci_ver] if ci_ver>=0 and len(r)>ci_ver else ""}
         rows += to_long(ans, items, qidx, sm)
     return rows
 
@@ -210,13 +220,41 @@ def write_wide(rows, path):
         for sid,d in students.items(): w.writerow([sid]+[d.get(c,"") for c in cellids])
 
 # ---------- 데모 (골든 자체검증) ----------
-def demo(items, idx, qidx):
-    print("=== 골든 자체검증 ===")
-    gold = "/tmp/_b64.txt"
-    if not os.path.exists(gold):
-        print("골든 b64 없음(/tmp/_b64.txt) — 데모 생략"); return
-    blob = open(gold).read().strip()
-    ans_online = decode_b64(blob)
+def synthetic_answers(items, seed=20261210):
+    """문항 표에서 **가상** 응답 하나를 짓는다 — 실제 학생 응답을 쓰지 않는다.
+    예전 골든은 실제 학생 기록이었고(배포전점검.js · 지움), 그 파일은 이 저장소에
+    없어서 데모가 늘 «생략» 으로 끝났다. 정해진 씨앗이라 매번 같은 응답이 나온다."""
+    st = [seed]
+    def rnd(n):
+        st[0] = (st[0] * 9301 + 49297) % 233280
+        return int(st[0] / 233280 * n)
+    ans = {}
+    for it in items:
+        kind = it.get("kind") or ("forced16" if it.get("block") == "B" else "misconception" if it.get("block") == "C" else "")
+        iid = it["id"]
+        if kind == "attention":
+            ans[iid] = it.get("answer", 3)
+        elif kind == "mostleast":
+            m = rnd(3); ans[iid] = {"most": m, "least": (m + 1 + rnd(2)) % 3}
+        elif kind == "scenario":
+            ans[iid] = rnd(len(it.get("opts") or [0, 1]))
+        elif kind == "overclaim":
+            ans[iid] = [i for i, t in enumerate(it.get("terms") or []) if t.get("real") and rnd(2)]
+        elif kind == "forced16":
+            ans[iid] = rnd(2)
+        elif kind == "misconception":
+            o = {"t1": rnd(len(it.get("t1") or [0, 1]))}
+            if it.get("t2"): o["t2"] = rnd(len(it["t2"]))
+            if it.get("conf"): o["conf"] = 1 + rnd(3)
+            ans[iid] = o
+        else:
+            ans[iid] = 1 + rnd(5)
+    return ans
+
+def demo(items, idx, qidx, out_dir=None):
+    """가상 골든으로 온라인 ↔ OMR 왕복을 맞춰 본다. 어긋나면 False."""
+    print("=== 골든 자체검증 (가상 응답) ===")
+    ans_online = synthetic_answers(items)
     print("온라인 blob 디코드: 문항", len(ans_online), "개")
     blocks = encode_omr(ans_online, items)               # answers→OMR 자릿수
     ans_omr = decode_omr(blocks, items)                  # OMR 자릿수→answers
@@ -251,9 +289,11 @@ def demo(items, idx, qidx):
     for r in srows:
         if r["item_id"] in ("A-IN1","C1","V-AT") and r["cell_role"] in ("val","t1"):
             print("  %-6s dwell_ms=%-6s answer_at_ms=%s" % (r["item_id"], r["dwell_ms"], r["answer_at_ms"]))
-    write_long(long_rows, "/mnt/user-data/outputs/kmchc_long_demo.csv")
-    write_wide(long_rows, "/mnt/user-data/outputs/kmchc_wide_demo.csv")
-    print("데모 출력: kmchc_long_demo.csv, kmchc_wide_demo.csv")
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        write_long(long_rows, os.path.join(out_dir, "kmchc_long_demo.csv"))
+        write_wide(long_rows, os.path.join(out_dir, "kmchc_wide_demo.csv"))
+        print("데모 출력:", out_dir, "· kmchc_long_demo.csv, kmchc_wide_demo.csv")
     print("\n--- long 샘플(개념·정답·오개념 보이는 C 문항) ---")
     shown=0
     for r in long_rows:
@@ -261,6 +301,7 @@ def demo(items, idx, qidx):
             print("  %s %s raw=%s 정답=%s 오개념=%s"%(r["item_id"],r["construct"][:14],r["raw"],r["correct"],r["misconception"]))
             shown+=1
             if shown>=5: break
+    return ok
 
 def main():
     ap=argparse.ArgumentParser()
@@ -269,17 +310,17 @@ def main():
     ap.add_argument("--out-long",default="kmchc_long.csv")
     ap.add_argument("--out-wide",default="kmchc_wide.csv")
     ap.add_argument("--include-demo",action="store_true",help="구분=데모 행도 포함")
-    ap.add_argument("--demo",action="store_true",help="골든 샘플 자체검증만")
+    ap.add_argument("--demo",action="store_true",help="가상 골든 자체검증만(어긋나면 종료 코드 1)")
+    ap.add_argument("--demo-out",help="데모 long/wide CSV 를 쓸 폴더(안 주면 안 쓴다)")
     a=ap.parse_args()
     items, idx = load_items(a.items); qidx=q_index(items)
-    if a.demo:
-        demo(items, idx, qidx); return
-    if not a.sheet:
-        print("입력(--sheet) 없음. 자체검증만 실행합니다."); demo(items, idx, qidx); return
+    if a.demo or not a.sheet:
+        if not a.demo: print("입력(--sheet) 없음. 자체검증만 실행합니다.")
+        return 0 if demo(items, idx, qidx, a.demo_out) else 1
     rows=process_sheet_csv(a.sheet, items, qidx, a.include_demo)
     write_long(rows, a.out_long); write_wide(rows, a.out_wide)
     n=len({r["student_id"] for r in rows})
     print("학생 %d명 / long %d행 → %s, %s"%(n,len(rows),a.out_long,a.out_wide))
 
 if __name__=="__main__":
-    main()
+    sys.exit(main() or 0)
