@@ -585,6 +585,15 @@ var INTU2CTX = { conservation: "quant", particle: "symbol", change: "phenom" };
 var AXPOLE = { lens: ["G", "S"], think: ["J", "B"], drive: ["T", "R"], approach: ["D", "M"] };
 
 function num(x) { return (typeof x === "number" && isFinite(x)) ? x : null; }
+/* 소요 시간(초) — 응답 안의 _rt(문항마다 누른 시각, 밀리초)에서 구한다(2026-12-10 · kmchc-8).
+   예전에는 학부모 리포트 · 관리자 · 미리보기가 99*9(=891초)를 박아 넣어 «과속» 이 거기서는
+   영영 안 켜졌고 시트의 신뢰도(실제 시간)와 리포트가 어긋날 수 있었다. 종이 입력은 _rt 가
+   없다 → null → 과속 판정을 건너뛴다(«시간 정보 없음»). 네 시간이 넘으면 믿지 않는다. */
+function rtElapsed(ans) {
+  var a = ans && ans._rt && ans._rt.ans; if (!a || typeof a !== "object") return null;
+  var mx = 0, k; for (k in a) { var v = num(a[k]); if (v != null && v > mx) mx = v; }
+  return (mx > 0 && mx < 4 * 3600 * 1000) ? Math.round(mx / 1000) : null;
+}
 function to100(v) { return Math.round((v - 1) / 4 * 100); }              // 1..5 → 0..100
 function to100n(v) { return v == null ? null : to100(v); }
 function mean(a) { var b = a.filter(function (x) { return x != null; }); return b.length ? b.reduce(function (s, x) { return s + x; }, 0) / b.length : null; }
@@ -741,14 +750,15 @@ function computeV2(ans, meta, ITEMS) {
     var likVals = []; ITEMS.forEach(function (it) { if (LIK[it.kind]) { var v = av(it.id); if (v != null) likVals.push(v); } });
     var modeShare = 0; if (likVals.length) { var cc = {}; likVals.forEach(function (v) { cc[v] = (cc[v] || 0) + 1; }); var mx = 0; for (var kk in cc) if (cc[kk] > mx) mx = cc[kk]; modeShare = mx / likVals.length; }
     var straightLine = (likVals.length >= 15 && modeShare >= 0.85);
-    var elapsed = num(meta.elapsed), secPerItem = (elapsed && ITEMS.length) ? elapsed / ITEMS.length : null;
+    var elapsed = num(meta.elapsed); if (elapsed == null) elapsed = rtElapsed(ans);
+    var secPerItem = (elapsed && ITEMS.length) ? elapsed / ITEMS.length : null;
     var tooFast = (secPerItem != null && secPerItem < 2.0);
     var weak = (sd >= 8 ? 1 : 0) + (oc >= 1 ? 1 : 0) + (inconsistency >= 1 ? 1 : 0) + (straightLine ? 1 : 0) + (tooFast ? 1 : 0);
     var tag = (attentionFail || weak >= 2) ? "신중 해석" : (weak === 1 ? "주의" : "고신뢰");
     r.validity = { sd: sd, overclaim: oc, inconsistency: inconsistency, attentionFail: attentionFail, straightLine: straightLine, tooFast: tooFast, modeShare: Math.round(modeShare * 100), secPerItem: secPerItem != null ? Math.round(secPerItem * 10) / 10 : null, weakFlags: weak, tag: tag };
   })();
 
-  r.elapsed = num(meta.elapsed);
+  r.elapsed = num(meta.elapsed); if (r.elapsed == null) r.elapsed = rtElapsed(ans);
   return r;
 }
 
@@ -877,8 +887,14 @@ function copingHTML(r) {
 function validityBadge(r) {
   var v = r.validity || {}, tag = v.tag || "—";
   var col = tag === "고신뢰" ? "var(--emerald)" : tag === "주의" ? "var(--amber)" : "var(--rose)";
-  var detail = "좋게 보이려는 경향(SD) " + f(v.sd) + " · 과대주장 " + f(v.overclaim) + " · 불일치 " + f(v.inconsistency) + (v.attentionFail ? " · 주의력 실패" : "") + (v.straightLine ? " · 직선응답" : "") + (v.tooFast ? " · 과속(" + f(v.secPerItem) + "초/문항)" : "");
-  var note = tag === "신중 해석" ? "이번 응답에서는 흥미\u00b7자신감 같은 자기보고 항목이 실제보다 다소 높게 표현되었을 가능성이 있습니다. 이 시기 학생에게 자연스러운 일이니, 해당 수치는 여유를 두고 보시고, 응답 방식의 영향을 덜 받는 유형\u00b7개념\u00b7시나리오 결과를 중심으로 읽으시면 더 정확합니다." : tag === "주의" ? "자기 자신을 약간 긍정적으로 표현한 경향이 보입니다(이 또래에서 흔히 나타나는 자연스러운 모습입니다). 흥미\u00b7자신감 같은 <b>자기보고 수치만 한 톤 낮춰</b> 보시고, 유형\u00b7개념\u00b7사고 패턴 결과는 <b>그대로 신뢰하셔도</b> 됩니다." : "응답이 처음부터 끝까지 일관되고 집중도가 높아, 모든 결과를 안심하고 신뢰하셔도 됩니다.";
+  var detail = "좋게 보이려는 경향(SD) " + f(v.sd) + " · 과대주장 " + f(v.overclaim) + " · 불일치 " + f(v.inconsistency) + (v.attentionFail ? " · 주의력 실패" : "") + (v.straightLine ? " · 직선응답" : "") + (v.tooFast ? " · 과속(" + f(v.secPerItem) + "초/문항)" : "") + (v.secPerItem == null ? " · 소요 시간 정보 없음(과속은 판정하지 않음)" : "");
+  /* 문구는 등급만이 아니라 **원인**으로 고른다(2026-12-10 · kmchc-8). 예전에는 원인이 부주의(주의력 문항 ·
+     과속 · 직선)여도 «자기보고가 실제보다 높게 표현» 이라고만 했다. 그리고 «고신뢰» 는 «모든 결과를 안심하고
+     신뢰» 라고 했는데, 같은 리포트의 방법론 칸은 «타당도는 아직 확정 전» 이라 적는다 — 둘이 어긋났다.
+     문턱(과속 2초 · 주의력 1문항 · 불일치 3)은 그대로다 — 채점 기준이라 선생님이 정한다. */
+  var careless = [v.attentionFail ? "주의력 확인 문항" : "", v.tooFast ? "너무 빠른 응답" : "", v.straightLine ? "같은 번호를 이어서 고름" : ""].filter(function (x) { return x; });
+  var onlyMixed = v.inconsistency >= 1 && !(v.sd >= 8) && !(v.overclaim >= 1);
+  var note = tag === "고신뢰" ? "점검 문항(좋게 보이려는 경향 · 모르는 용어 · 일관성 · 주의력)에서 걸린 것이 없습니다. 다만 이 검사가 실제 실력을 얼마나 정확히 맞히는지(타당도)는 아직 확정 전이라(아래 ‘방법론·한계’), 결과는 단정이 아니라 <b>방향</b>으로 읽어 주세요." : careless.length ? "‘문항을 끝까지 읽었는지’를 보는 점검에서 걸린 것이 있습니다(" + careless.join(" · ") + "). 문항을 끝까지 읽지 않았을 수 있어, 이 리포트의 수치는 여유를 두고 보시고 가능하면 선생님과 함께 <b>한 번 더 응답</b>해 보기를 권합니다." : (tag === "주의" && onlyMixed) ? "비슷한 내용을 반대 방향으로 묻는 두 문항에 서로 어긋나게 답한 곳이 있습니다. 흥미\u00b7자신감 같은 <b>자기보고 수치만 한 톤 낮춰</b> 보시고, 유형\u00b7개념\u00b7사고 패턴 결과는 그대로 보셔도 됩니다." : tag === "신중 해석" ? "이번 응답에서는 흥미\u00b7자신감 같은 자기보고 항목이 실제보다 다소 높게 표현되었을 가능성이 있습니다. 이 시기 학생에게 자연스러운 일이니, 해당 수치는 여유를 두고 보시고, 응답 방식의 영향을 덜 받는 유형\u00b7개념\u00b7시나리오 결과를 중심으로 읽으시면 더 정확합니다." : tag === "주의" ? "자기 자신을 약간 긍정적으로 표현한 경향이 보입니다(이 또래에서 흔히 나타나는 자연스러운 모습입니다). 흥미\u00b7자신감 같은 <b>자기보고 수치만 한 톤 낮춰</b> 보시고, 유형\u00b7개념\u00b7사고 패턴 결과는 <b>그대로 신뢰하셔도</b> 됩니다." : "";
   return '<div style="display:flex;align-items:center;gap:10px"><span class="vbadge" style="background:' + col + ';color:#fff;font-weight:700;padding:5px 12px;border-radius:999px;font-size:13px">' + tag + '</span><span style="font-size:12px;color:var(--muted)">정밀 지표 \u00b7 ' + detail + '</span></div><p style="font-size:13px;color:var(--ink-2);margin:8px 0 0">' + note + '</p>';
 }
 
@@ -1061,17 +1077,37 @@ function trackExplainHTML(t, r) {
     + block("지금 이 학생", why, "var(--cobalt)")
     + (act ? block("그래서, 지금 할 일", esc(act), "var(--amber)") : '');
 }
+/* 1순위 트랙을 얼마나 또렷하게 말할 수 있나 (2026-12-10 · kmchc-5).
+   실제 응답 70명으로 재어 보니 양자택일 한 문항을 바꾸면 적합도가 중앙 3점 · 최대 4점 움직였고,
+   1순위 트랙이 바뀌는 학생이 38명, 70점 선을 넘나드는 학생이 13명이었다. 그래서 «답 하나» 의
+   폭을 4점(ONE_ANSWER)으로 보고 —
+     · 1·2위 차이가 그 안(3점 이하)이면 «공동» 으로 나란히 적는다
+     · 1위가 70점 선에서 그 안(66~73점)이면 «경계» 라고 적는다
+     · «우선» 배지는 70점 이상 · 경계 밖 · 2위와 5점 이상 벌어졌을 때만
+   점수와 가중치(올림피아드 +4 포함)는 그대로다 — 판정 기준은 선생님이 정한다. */
+var FIT_LINE = 70, ONE_ANSWER = 4;
+function trackCall(r) {
+  var a = trackScores2(r), t1 = a[0], t2 = a[1];
+  var gap = (t1 && t2) ? (t1.fit - t2.fit) : 99, hasFit = !!t1 && t1.fit >= FIT_LINE;
+  var edge = !!t1 && t1.fit > FIT_LINE - ONE_ANSWER - 1 && t1.fit < FIT_LINE + ONE_ANSWER;
+  return { arr: a, top: t1, second: t2, gap: gap, hasFit: hasFit, tie: gap < ONE_ANSWER, edge: edge, sure: hasFit && !edge && gap >= 5 };
+}
+function trackCallText(r) {
+  var c = trackCall(r), t = c.top, s = c.second;
+  if (c.tie && s) return "가장 가까운 방향은 <b>" + esc(shortTrack(t.name)) + "</b>(" + t.fit + ")" + josa(shortTrack(t.name), "과", "와") + " <b>" + esc(shortTrack(s.name)) + "</b>(" + s.fit + ")입니다. 두 점수 차이가 " + c.gap + "점이라 답 하나에도 순서가 바뀔 수 있어 <b>함께</b> 봅니다. ";
+  return "가장 잘 맞는 방향은 <b>" + esc(shortTrack(t.name)) + "</b>(적합도 " + t.fit + "·" + t.level + ")입니다. " + (c.edge ? "다만 70점 선 가까이(경계)라 답 하나에도 구간이 바뀔 수 있으니, 방향으로만 읽어 주세요. " : "");
+}
 function trackFitHTML(r) {
-  var arr = trackScores2(r);
-  var hasFit = arr[0] && arr[0].fit >= 70;
+  var tc = trackCall(r), arr = tc.arr;
+  var hasFit = tc.hasFit;
   var note = hasFit ? '' : '<div style="border:1px solid var(--line-2);background:var(--paper-2);border-radius:11px;padding:11px 14px;margin:0 0 10px;font-size:12.5px;color:var(--ink-2);line-height:1.74"><b style="color:var(--cobalt)">‘적합’ 구간(70점 이상)을 향해 다져 가는 단계입니다.</b> 아직 어느 한 길이 뚜렷이 가깝다고 보기는 이른 단계입니다. 아래 순위는 합격 가능성이 아니라 지금 신호가 조금 더 닿아 있는 순서일 뿐이니, 목표가 무엇이든 그 바탕이 되는 기초 역량(개념·자신감·심층 습관)을 함께 키우면 점수는 자연스럽게 따라 올라갑니다.</div>';
   var rows = arr.map(function (t, i) {
     var isFirst = (i === 0);
-    var top = isFirst && hasFit;
-    var head = '<summary class="trk"><div style="display:flex;align-items:center;gap:8px"><span class="trk-cv" style="font-size:11.5px;color:var(--muted)">▸</span><b style="font-size:14px">' + esc(t.name) + '</b>' + (top ? '<span style="font-size:11.5px;background:var(--emerald);color:#fff;padding:1px 7px;border-radius:999px">우선</span>' : (isFirst ? '<span style="font-size:11.5px;background:var(--grey);color:#fff;padding:1px 7px;border-radius:999px">신호 1순위</span>' : '')) + '<span style="margin-left:auto;font-size:11.5px;background:' + t.color + ';color:#fff;padding:1px 9px;border-radius:999px;white-space:nowrap;flex:none">' + t.level + '</span><span style="font-family:var(--serif);font-size:18px;color:' + t.color + '">' + t.fit + '</span></div><div style="height:7px;background:var(--line);border-radius:99px;margin:8px 0 6px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(28,24,18,.08)"><i style="display:block;height:100%;width:' + t.fit + '%;border-radius:99px;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.08)),' + t.color + '"></i></div><div style="font-size:11.5px;color:var(--teal-d);font-weight:600">▾ 이름을 눌러 해설 보기</div></summary>';
-    return '<details' + (isFirst ? ' open' : '') + ' style="border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin:9px 0;background:' + (top ? 'rgba(46,125,91,.05)' : 'var(--paper-2)') + ';box-shadow:0 1px 2px rgba(28,24,18,.05),0 10px 26px -20px rgba(28,24,18,.4)">' + head + '<div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--line)">' + trackExplainHTML(t, r) + '</div></details>';
+    var top = isFirst && tc.sure, coTop = tc.tie && i < 2 && hasFit;
+    var head = '<summary class="trk"><div style="display:flex;align-items:center;gap:8px"><span class="trk-cv" style="font-size:11.5px;color:var(--muted)">▸</span><b style="font-size:14px">' + esc(t.name) + '</b>' + (top ? '<span style="font-size:11.5px;background:var(--emerald);color:#fff;padding:1px 7px;border-radius:999px">우선</span>' : coTop ? '<span style="font-size:11.5px;background:var(--teal);color:#fff;padding:1px 7px;border-radius:999px">공동 1순위</span>' : (isFirst ? '<span style="font-size:11.5px;background:var(--grey);color:#fff;padding:1px 7px;border-radius:999px">' + (hasFit && tc.edge ? '1순위 · 경계' : '신호 1순위') + '</span>' : '')) + '<span style="margin-left:auto;font-size:11.5px;background:' + t.color + ';color:#fff;padding:1px 9px;border-radius:999px;white-space:nowrap;flex:none">' + t.level + '</span><span style="font-family:var(--serif);font-size:18px;color:' + t.color + '">' + t.fit + '</span></div><div style="height:7px;background:var(--line);border-radius:99px;margin:8px 0 6px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(28,24,18,.08)"><i style="display:block;height:100%;width:' + t.fit + '%;border-radius:99px;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.08)),' + t.color + '"></i></div><div style="font-size:11.5px;color:var(--teal-d);font-weight:600">▾ 이름을 눌러 해설 보기</div></summary>';
+    return '<details' + (isFirst ? ' open' : '') + ' style="border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin:9px 0;background:' + ((top || coTop) ? 'rgba(46,125,91,.05)' : 'var(--paper-2)') + ';box-shadow:0 1px 2px rgba(28,24,18,.05),0 10px 26px -20px rgba(28,24,18,.4)">' + head + '<div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--line)">' + trackExplainHTML(t, r) + '</div></details>';
   }).join("");
-  return '<style>details>summary.trk{list-style:none;cursor:pointer;outline:none}details>summary.trk::-webkit-details-marker{display:none}details>summary.trk .trk-cv{display:inline-block;transition:transform .2s}details[open]>summary.trk .trk-cv{transform:rotate(90deg)}details[open]>summary.trk>div:last-child{display:none}details>summary.trk:hover{filter:brightness(.99)}</style><p style="font-size:13px;color:var(--muted);margin:0 0 6px"><b>점수가 아니라 지금 신호 기준의 방향</b>입니다. 트랙 이름을 누르면 해설이 바로 펼쳐집니다. 올림피아드의 물리 적합도는 화학 진단으로 추정한 참고값입니다.</p>' + note + rows + '<p style="font-size:11.5px;color:var(--muted);font-style:italic;margin:8px 0 0">가중치는 전문가 사전값으로, 누적 데이터로 보정될 예정입니다.</p>';
+  return '<style>details>summary.trk{list-style:none;cursor:pointer;outline:none}details>summary.trk::-webkit-details-marker{display:none}details>summary.trk .trk-cv{display:inline-block;transition:transform .2s}details[open]>summary.trk .trk-cv{transform:rotate(90deg)}details[open]>summary.trk>div:last-child{display:none}details>summary.trk:hover{filter:brightness(.99)}</style><p style="font-size:13px;color:var(--muted);margin:0 0 6px"><b>점수가 아니라 지금 신호 기준의 방향</b>입니다. 트랙 이름을 누르면 해설이 바로 펼쳐집니다. 올림피아드의 물리 적합도는 화학 진단으로 추정한 참고값입니다.</p>' + note + ((tc.tie || (hasFit && tc.edge)) ? '<div style="border:1px solid var(--line-2);background:var(--paper-2);border-radius:11px;padding:10px 14px;margin:0 0 10px;font-size:12.5px;color:var(--ink-2);line-height:1.7"><b style="color:var(--teal-d)">답 하나의 폭</b> \u2014 양자택일 한 문항이 바뀌면 적합도는 보통 3점, 많게는 4점 움직입니다. ' + (tc.tie ? '1\u00b72위 차이가 ' + tc.gap + '점이라 <b>두 길을 함께</b> 봅니다. ' : '') + ((hasFit && tc.edge) ? '1위 점수가 70점 선 가까이(' + tc.top.fit + '점)라 ‘적합’ 구간인지는 <b>경계</b>로 봅니다.' : '') + '</div>' : '') + rows + '<p style="font-size:11.5px;color:var(--muted);font-style:italic;margin:8px 0 0">가중치는 전문가 사전값으로, 누적 데이터로 보정될 예정입니다.</p>';
 }
 
 function roadmapHTML2(r) {
@@ -1097,46 +1133,72 @@ function roadmapHTML2(r) {
 
 /* CLUSTERS (v1 13종 이식) */
 var CLUSTERS = {
-dissolve:{nm:"용해 — 녹으면 사라진다?",key:"녹아도 입자는 그대로 — 보이지 않을 뿐 사라지지 않는다.",why:"설탕이 물에 녹아 눈에서 사라지면 아이들은 자연스럽게 '없어졌다'고 느낍니다. 보이지 않는 것은 존재하지 않는다는 감각이 그만큼 강하기 때문입니다.",corr:"녹는다는 건 설탕 알갱이가 물 알갱이 사이사이로 골고루 흩어져 들어간다는 뜻입니다. 너무 작아 보이지 않을 뿐 알갱이는 그대로 남아 있어서, 물과 설탕을 합친 전체 무게는 변하지 않습니다.",cls:"용해 전후 무게를 함께 저울로 재 눈금이 그대로임을 확인시키고, 물을 증발시켜 설탕(소금)을 도로 꺼내 보입니다. '안 보이면 사라진 걸까, 흩어진 걸까?'라고 되물어 직관을 흔들어 줍니다."},
-"state-mass":{nm:"상태 변화와 질량 — 얼면 무거워질까?",key:"모습이 바뀌어도 물질의 양은 그대로다.",why:"고체는 단단하고 '꽉 차' 보이는 반면 액체·기체는 묽고 가벼워 보여서, 상태가 바뀌면 무게도 변한다고 느끼기 쉽습니다.",corr:"얼음·물·수증기는 겉모습만 다를 뿐 같은 물질이 모인 모습입니다. 알갱이의 개수가 변하지 않으므로, 밖으로 새지 않게 막아 두면 얼리거나 녹여도 무게는 그대로입니다.",cls:"마개를 막은 병 안에서 얼음을 녹이며 저울 눈금이 변하지 않음을 보여 줍니다. '무엇이 변했고 무엇이 그대로일까?'를 모습과 양으로 나눠 말하게 합니다."},
-combustion:{nm:"연소 — 타면 줄어든다?",key:"타도 사라진 게 아니라, 보이지 않는 기체로 빠져나간 것.",why:"다 타고 나면 작은 재만 남으니 '물질이 줄어 사라졌다'고 보는 게 자연스럽습니다. 빠져나간 기체는 눈에 보이지 않기 때문입니다.",corr:"탈 때 물질은 공기와 결합하며 눈에 보이지 않는 기체로 흩어집니다. 빠져나간 기체까지 모두 합치면 양은 줄지 않고, 공기와 결합하는 경우에는 오히려 늘어나기도 합니다.",cls:"철 수세미를 태우면 무게가 오히려 늘어나는 반례를 직접 보여 줍니다(우리 진단의 대표 문항입니다). '눈에 안 보이는 것도 무게가 있을까?'로 토론을 엽니다."},
-"atom-reaction":{nm:"변화 속 알갱이 보존 — 변하면 알갱이도 사라질까?",key:"변해도 알갱이는 사라지지 않고, 짝만 다시 짜인다.",why:"전혀 다른 새 물질이 생기면 아이들은 '알갱이도 새로 생기거나 없어진다'고 직관적으로 느낍니다.",corr:"변화가 일어나도 알갱이 자체는 새로 생기거나 사라지지 않습니다. 다만 알갱이끼리의 짝(연결)만 풀렸다 다시 맺힐 뿐이라, 전체 알갱이 수와 양은 그대로 보존됩니다.",cls:"레고 블록을 부쉈다 같은 조각으로 다른 모양을 만드는 비유로, '모양은 달라져도 조각 수는 똑같다'를 손으로 확인시킵니다."},
-"particle-property":{nm:"알갱이의 성질 — 알갱이 하나도 그 물질일까?",key:"색·단단함은 알갱이가 아주 많이 모였을 때 나타나는 성질이다.",why:"구리는 붉고 반짝이니, 구리 알갱이 하나하나도 붉고 반짝일 거라고 생각하기 쉽습니다.",corr:"색, 단단함, 끓는점 같은 성질은 알갱이가 엄청나게 많이 모여 함께 행동할 때 비로소 나타납니다. 그래서 알갱이 하나에는 그런 성질이 없습니다.",cls:"관중석 파도타기처럼 한 사람은 못 만들지만 수천 명이 모이면 생기는 현상에 빗대어, 성질이 '모임'에서 나온다는 점을 잡아 줍니다."},
-"particle-space":{nm:"알갱이와 공간 — 누르면 알갱이가 찌그러질까?",key:"압축되는 건 알갱이가 아니라 알갱이 사이의 빈 공간.",why:"공기를 누르면 부피가 확 줄어드니 알갱이 자체가 찌그러지거나 작아진다고 보기 쉽습니다.",corr:"알갱이의 크기와 개수는 변하지 않습니다. 줄어드는 것은 알갱이와 알갱이 사이에 비어 있던 공간일 뿐이라, 누르던 힘을 풀면 다시 원래 부피로 돌아옵니다.",cls:"주사기 끝을 막고 공기를 눌러 보게 하며, '무엇이 줄었는지'를 알갱이와 사이 공간으로 나눠 말하게 합니다."},
-"particle-between":{nm:"알갱이 사이 — 그 사이엔 뭐가 있을까?",key:"알갱이 사이는 아무것도 없는 빈 공간이다.",why:"사이가 비어 있다는 말이 어색해서, 그 사이를 공기나 더 작은 무언가가 채우고 있다고 생각하기 쉽습니다.",corr:"알갱이와 알갱이 사이에는 또 다른 물질이 들어 있는 것이 아니라, 정말로 아무것도 없는 빈 공간입니다. 이 빈 공간이 있기에 물질을 누르거나 데우면 부피가 달라질 수 있습니다.",cls:"모형으로 입자 사이가 비어 있음을 보이고, '그 사이엔 뭐가 있을까?'라는 질문으로 진공의 감각을 미리 살짝 심어 줍니다."},
-"particle-thermal":{nm:"가열과 알갱이 — 뜨거우면 알갱이가 커질까?",key:"데우면 알갱이가 커지는 게 아니라, 더 활발히 움직여 간격이 벌어진다.",why:"가열하면 물체가 팽창하는 것을 보고 알갱이 자체가 커진다고 오해하기 쉽습니다.",corr:"온도가 올라가면 알갱이는 더 빠르고 활발하게 움직입니다. 그 결과 알갱이끼리의 간격이 벌어져 전체 부피가 커지는 것이지, 알갱이 하나의 크기가 커지는 것은 아닙니다.",cls:"좁은 공간에서 천천히 또는 빠르게 움직이는 사람들에 빗대어, '커진 건 몸집이 아니라 움직임과 간격'임을 잡아 줍니다."},
-boiling:{nm:"끓음의 기포 — 거품의 정체는?",key:"끓을 때 올라오는 거품의 정체는 기체로 변한 물(수증기).",why:"물속에서 거품이 올라오니 물에 녹아 있던 공기나 산소·수소가 나온다고 보는 경우가 많습니다.",corr:"끓는 물에서 올라오는 기포는 밖에서 들어온 공기가 아니라, 뜨거워진 물이 기체로 변한 수증기입니다. 즉 물이 모습만 바꿔 위로 올라가는 것입니다.",cls:"기포를 모아 찬 곳에서 식히면 다시 물방울이 맺히는 것을 보여 '수증기는 물의 기체 상태'임을 확인시킵니다."},
-"phys-chem":{nm:"물리 변화 vs 화학 변화 — 새 물질이 생겼나?",key:"기준은 단 하나 — '새로운 물질이 생겼는가?'",why:"겉모습과 상태만 보고 판단해서, 녹슬기나 갈변처럼 새 물질이 생기는 변화도 단순한 모양 변화로 보기 쉽습니다.",corr:"얼거나 녹는 것처럼 물질은 그대로이고 모습만 변하면 물리 변화입니다. 반대로 녹슬기·탐·갈변처럼 성질이 다른 새 물질이 생기면 화학 변화입니다. 판단 기준은 '새 물질이 생겼는가' 하나면 충분합니다.",cls:"여러 사례 카드를 '새 물질이 생겼나?'라는 한 가지 질문으로 두 더미로 분류하는 활동을 반복합니다."},
-"gas-mass":{nm:"기체의 질량 — 공기도 무게가 있을까?",key:"눈에 안 보이는 기체도 분명히 무게가 있다.",why:"공기는 비어 있고 잡히지 않아 무게가 없다고 느끼기 쉽습니다.",corr:"공기 같은 기체도 알갱이로 이루어져 있어 아주 작지만 분명한 무게를 가집니다. 그래서 통에 공기를 압축해 더 넣으면 그만큼 무거워집니다.",cls:"압축 공기를 넣은 통과 빈 통을 정밀 저울로 비교해 눈금 차이를 보여 주며 '기체도 물질'임을 확인시킵니다."},
-"melt-dissolve":{nm:"'녹다'의 두 얼굴 — 융해 vs 용해",key:"한국어 '녹다'는 두 현상 — 열로 녹는 융해, 물에 퍼지는 용해.",why:"한국어 '녹다'가 열을 받아 액체가 됨과 물에 퍼져 사라짐을 동시에 가리켜, 둘을 같은 현상으로 뭉뚱그리기 쉽습니다.",corr:"초콜릿이 녹는 것은 열을 받아 모습이 바뀌는 상태 변화(융해)이고, 소금이 물에 녹는 것은 알갱이가 물 사이로 흩어지는 용해입니다. 필요한 것이 '열'인지 '물'인지가 둘을 가르는 핵심입니다.",cls:"'얼음 녹음'과 '설탕 녹음'을 나란히 두고 '열이 필요한가, 물이 필요한가?'로 갈라 분류하게 합니다."},
-evaporation:{nm:"증발 — 마르면 없어진다?",key:"마른 물은 사라진 게 아니라 수증기로 흩어진 것.",why:"젖은 것이 마르면 물이 눈앞에서 사라지니 '없어졌다'고 느낍니다.",corr:"물 표면의 알갱이가 하나둘 공기 중으로 흩어져 수증기가 된 것입니다. 보이지 않게 퍼졌을 뿐, 물 알갱이 자체가 사라진 것은 아닙니다.",cls:"투명 컵에 랩을 씌워 두고 물이 줄면서 랩 안쪽에 물방울이 맺히는 과정을 관찰하게 해 '어디로 갔는지'를 추적하게 합니다."}
+dissolve:{nm:"용해 — 녹으면 사라진다?",key:"녹아도 입자는 그대로 — 보이지 않을 뿐 사라지지 않는다.",why:"설탕이 물에 녹아 눈에서 사라지면 아이들은 자연스럽게 '없어졌다'고 느낍니다. 보이지 않는 것은 존재하지 않는다는 감각이 그만큼 강하기 때문입니다.",corr:"녹는다는 건 설탕 알갱이가 물 알갱이 사이사이로 골고루 흩어져 들어간다는 뜻입니다. 너무 작아 보이지 않을 뿐 알갱이는 그대로 남아 있어서, 물과 설탕을 합친 전체 무게는 변하지 않습니다.",cls:"용해 전후 무게를 함께 저울로 재 눈금이 그대로임을 확인시키고, 물을 증발시켜 설탕(소금)을 도로 꺼내 보입니다. '안 보이면 사라진 걸까, 흩어진 걸까?'라고 되물어 직관을 흔들어 줍니다.",lec:[["lec-052-dissolution-solubility", "s01", "용해 과정"]]},
+"state-mass":{nm:"상태 변화와 질량 — 얼면 무거워질까?",key:"모습이 바뀌어도 물질의 양은 그대로다.",why:"고체는 단단하고 '꽉 차' 보이는 반면 액체·기체는 묽고 가벼워 보여서, 상태가 바뀌면 무게도 변한다고 느끼기 쉽습니다.",corr:"얼음·물·수증기는 겉모습만 다를 뿐 같은 물질이 모인 모습입니다. 알갱이의 개수가 변하지 않으므로, 밖으로 새지 않게 막아 두면 얼리거나 녹여도 무게는 그대로입니다.",cls:"마개를 막은 병 안에서 얼음을 녹이며 저울 눈금이 변하지 않음을 보여 줍니다. '무엇이 변했고 무엇이 그대로일까?'를 모습과 양으로 나눠 말하게 합니다.",lec:[["lec-037-chemical-equations", "s02", "질량 보존"]]},
+combustion:{nm:"연소 — 타면 줄어든다?",key:"타도 사라진 게 아니라, 보이지 않는 기체로 빠져나간 것.",why:"다 타고 나면 작은 재만 남으니 '물질이 줄어 사라졌다'고 보는 게 자연스럽습니다. 빠져나간 기체는 눈에 보이지 않기 때문입니다.",corr:"탈 때 물질은 공기와 결합하며 눈에 보이지 않는 기체로 흩어집니다. 빠져나간 기체까지 모두 합치면 양은 줄지 않고, 공기와 결합하는 경우에는 오히려 늘어나기도 합니다.",cls:"철 수세미를 태우면 무게가 오히려 늘어나는 반례를 직접 보여 줍니다(우리 진단의 대표 문항입니다). '눈에 안 보이는 것도 무게가 있을까?'로 토론을 엽니다.",lec:[["lec-037-chemical-equations", "s02", "질량 보존"]]},
+"atom-reaction":{nm:"변화 속 알갱이 보존 — 변하면 알갱이도 사라질까?",key:"변해도 알갱이는 사라지지 않고, 짝만 다시 짜인다.",why:"전혀 다른 새 물질이 생기면 아이들은 '알갱이도 새로 생기거나 없어진다'고 직관적으로 느낍니다.",corr:"변화가 일어나도 알갱이 자체는 새로 생기거나 사라지지 않습니다. 다만 알갱이끼리의 짝(연결)만 풀렸다 다시 맺힐 뿐이라, 전체 알갱이 수와 양은 그대로 보존됩니다.",cls:"레고 블록을 부쉈다 같은 조각으로 다른 모양을 만드는 비유로, '모양은 달라져도 조각 수는 똑같다'를 손으로 확인시킵니다.",lec:[["lec-037-chemical-equations", "s02", "질량 보존 · 원자는 사라지지 않는다"]]},
+"particle-property":{nm:"알갱이의 성질 — 알갱이 하나도 그 물질일까?",key:"색·단단함은 알갱이가 아주 많이 모였을 때 나타나는 성질이다.",why:"구리는 붉고 반짝이니, 구리 알갱이 하나하나도 붉고 반짝일 거라고 생각하기 쉽습니다.",corr:"색, 단단함, 끓는점 같은 성질은 알갱이가 엄청나게 많이 모여 함께 행동할 때 비로소 나타납니다. 그래서 알갱이 하나에는 그런 성질이 없습니다.",cls:"관중석 파도타기처럼 한 사람은 못 만들지만 수천 명이 모이면 생기는 현상에 빗대어, 성질이 '모임'에서 나온다는 점을 잡아 줍니다.",lec:[["lec-127-matter-classification", "s03", "원소·원자·분자"]]},
+"particle-space":{nm:"알갱이와 공간 — 누르면 알갱이가 찌그러질까?",key:"압축되는 건 알갱이가 아니라 알갱이 사이의 빈 공간.",why:"공기를 누르면 부피가 확 줄어드니 알갱이 자체가 찌그러지거나 작아진다고 보기 쉽습니다.",corr:"알갱이의 크기와 개수는 변하지 않습니다. 줄어드는 것은 알갱이와 알갱이 사이에 비어 있던 공간일 뿐이라, 누르던 힘을 풀면 다시 원래 부피로 돌아옵니다.",cls:"주사기 끝을 막고 공기를 눌러 보게 하며, '무엇이 줄었는지'를 알갱이와 사이 공간으로 나눠 말하게 합니다.",lec:[["lec-044-gas-pressure", "s01", "기체의 성질 · 압축"]]},
+"particle-between":{nm:"알갱이 사이 — 그 사이엔 뭐가 있을까?",key:"알갱이 사이는 아무것도 없는 빈 공간이다.",why:"사이가 비어 있다는 말이 어색해서, 그 사이를 공기나 더 작은 무언가가 채우고 있다고 생각하기 쉽습니다.",corr:"알갱이와 알갱이 사이에는 또 다른 물질이 들어 있는 것이 아니라, 정말로 아무것도 없는 빈 공간입니다. 이 빈 공간이 있기에 물질을 누르거나 데우면 부피가 달라질 수 있습니다.",cls:"모형으로 입자 사이가 비어 있음을 보이고, '그 사이엔 뭐가 있을까?'라는 질문으로 진공의 감각을 미리 살짝 심어 줍니다.",lec:[["lec-044-gas-pressure", "s01", "기체의 성질"]]},
+"particle-thermal":{nm:"가열과 알갱이 — 뜨거우면 알갱이가 커질까?",key:"데우면 알갱이가 커지는 게 아니라, 더 활발히 움직여 간격이 벌어진다.",why:"가열하면 물체가 팽창하는 것을 보고 알갱이 자체가 커진다고 오해하기 쉽습니다.",corr:"온도가 올라가면 알갱이는 더 빠르고 활발하게 움직입니다. 그 결과 알갱이끼리의 간격이 벌어져 전체 부피가 커지는 것이지, 알갱이 하나의 크기가 커지는 것은 아닙니다.",cls:"좁은 공간에서 천천히 또는 빠르게 움직이는 사람들에 빗대어, '커진 건 몸집이 아니라 움직임과 간격'임을 잡아 줍니다.",lec:[["lec-048-kinetic-theory", "s02", "온도와 분자 운동"]]},
+boiling:{nm:"끓음의 기포 — 거품의 정체는?",key:"끓을 때 올라오는 거품의 정체는 기체로 변한 물(수증기).",why:"물속에서 거품이 올라오니 물에 녹아 있던 공기나 산소·수소가 나온다고 보는 경우가 많습니다.",corr:"끓는 물에서 올라오는 기포는 밖에서 들어온 공기가 아니라, 뜨거워진 물이 기체로 변한 수증기입니다. 즉 물이 모습만 바꿔 위로 올라가는 것입니다.",cls:"기포를 모아 찬 곳에서 식히면 다시 물방울이 맺히는 것을 보여 '수증기는 물의 기체 상태'임을 확인시킵니다.",lec:[["lec-051-boiling-phase-diagram", "s01", "끓음"]]},
+"phys-chem":{nm:"물리 변화 vs 화학 변화 — 새 물질이 생겼나?",key:"기준은 단 하나 — '새로운 물질이 생겼는가?'",why:"겉모습과 상태만 보고 판단해서, 녹슬기나 갈변처럼 새 물질이 생기는 변화도 단순한 모양 변화로 보기 쉽습니다.",corr:"얼거나 녹는 것처럼 물질은 그대로이고 모습만 변하면 물리 변화입니다. 반대로 녹슬기·탐·갈변처럼 성질이 다른 새 물질이 생기면 화학 변화입니다. 판단 기준은 '새 물질이 생겼는가' 하나면 충분합니다.",cls:"여러 사례 카드를 '새 물질이 생겼나?'라는 한 가지 질문으로 두 더미로 분류하는 활동을 반복합니다.",lec:[["lec-127-matter-classification", "s05", "물리 변화와 화학 변화"]]},
+"gas-mass":{nm:"기체의 질량 — 공기도 무게가 있을까?",key:"눈에 안 보이는 기체도 분명히 무게가 있다.",why:"공기는 비어 있고 잡히지 않아 무게가 없다고 느끼기 쉽습니다.",corr:"공기 같은 기체도 알갱이로 이루어져 있어 아주 작지만 분명한 무게를 가집니다. 그래서 통에 공기를 압축해 더 넣으면 그만큼 무거워집니다.",cls:"압축 공기를 넣은 통과 빈 통을 정밀 저울로 비교해 눈금 차이를 보여 주며 '기체도 물질'임을 확인시킵니다.",lec:[["lec-044-gas-pressure", "s01", "기체의 성질"]]},
+"melt-dissolve":{nm:"'녹다'의 두 얼굴 — 융해 vs 용해",key:"한국어 '녹다'는 두 현상 — 열로 녹는 융해, 물에 퍼지는 용해.",why:"한국어 '녹다'가 열을 받아 액체가 됨과 물에 퍼져 사라짐을 동시에 가리켜, 둘을 같은 현상으로 뭉뚱그리기 쉽습니다.",corr:"초콜릿이 녹는 것은 열을 받아 모습이 바뀌는 상태 변화(융해)이고, 소금이 물에 녹는 것은 알갱이가 물 사이로 흩어지는 용해입니다. 필요한 것이 '열'인지 '물'인지가 둘을 가르는 핵심입니다.",cls:"'얼음 녹음'과 '설탕 녹음'을 나란히 두고 '열이 필요한가, 물이 필요한가?'로 갈라 분류하게 합니다.",lec:[["lec-070-phase-change-enthalpy", "s01", "융해(상태 변화)"], ["lec-052-dissolution-solubility", "s01", "용해"]]},
+evaporation:{nm:"증발 — 마르면 없어진다?",key:"마른 물은 사라진 게 아니라 수증기로 흩어진 것.",why:"젖은 것이 마르면 물이 눈앞에서 사라지니 '없어졌다'고 느낍니다.",corr:"물 표면의 알갱이가 하나둘 공기 중으로 흩어져 수증기가 된 것입니다. 보이지 않게 퍼졌을 뿐, 물 알갱이 자체가 사라진 것은 아닙니다.",cls:"투명 컵에 랩을 씌워 두고 물이 줄면서 랩 안쪽에 물방울이 맺히는 과정을 관찰하게 해 '어디로 갔는지'를 추적하게 합니다.",lec:[["lec-050-evaporation-vapor-pressure", "s01", "증발"]]}
 };
+/* 오개념 군집 → 같은 학원 개념 강의(exam 저장소, 2026-12-10 · journey-7 · pedagogy-11).
+   DT 성적표 · 파이널이 강의를 거는 것과 같은 절대 주소를 쓴다. 짝은 강의 제목 · 본문 낱말로
+   고른 **첫 판**이다 — 고등 범위 강의가 중학 대회 수준에 맞는지는 선생님이 확인한다
+   (docs/강의-짝.md). 강의 파일이 실제로 있는지는 tools/lec_link.py 가 본다. */
+var LEC_BASE = "https://chemistreal.github.io/exam/";
+function lecLinkHTML(C, block) {
+  var L = (C && C.lec) || []; if (!L.length) return "";
+  var a = L.map(function (x) { return '<a href="' + LEC_BASE + x[0] + '.html' + (x[1] ? '#' + x[1] : '') + '" target="_blank" rel="noopener" style="color:var(--teal-d);font-weight:600;text-decoration:none;border-bottom:1px solid rgba(14,122,110,.35)">' + esc(x[2]) + '</a>'; }).join(" \u00b7 ");
+  return block ? '<div style="font-size:12.5px;color:var(--ink-2);margin-top:6px"><b style="color:var(--cobalt)">관련 강의 </b>' + a + '</div>' : ' <span style="font-size:12px;white-space:nowrap">(강의: ' + a + ')</span>';
+}
 /* ── G9c: 오개념 상세 + 상담 노트 + 한 장 요약 ── */
 function topEntrenched(r) { return (r.entrenched || []).slice(0, 4); }
 function strongSigLabel(r) { var S = sigVals2(r), keys = ["deep", "interest", "efficacy", "analysis", "challenge", "inquiry", "metacog", "mastery", "concept"]; var b = keys.reduce(function (a, k) { return (S[k] > (S[a] == null ? -1 : S[a])) ? k : a; }, "interest"); return SIG_LAB[b]; }
 function firstStepText(r) { var ent = topEntrenched(r); if (ent.length) return "\u2018" + ent[0].label + "\u2019 개념 교정"; var top = trackScores2(r)[0]; return (SIG_LAB[top.gapKey] || "핵심 신호") + " 보완"; }
 function shortTrack(n) { return (n || "").split("(")[0].trim().replace("전국 ", ""); }
+/* «먼저 바로잡을 오개념» 카드를 무엇으로 띄우나 (2026-12-10 · kmchc-6).
+   군집은 2~3문항뿐인데 띠 문턱이 비율 0.33 · 0.66 이라, 3문항 중 1개만 틀려도 «흔들림» 이 되어 카드가
+   떴다. 70명으로 재어 보니 굳은 오개념 없이 카드를 받은 학생이 48명, 그 카드의 대부분이 오답 1개 근거였고,
+   위의 «보존 · 입자 · 변화 양호» 칩과 말이 엇갈렸다. 이제
+     · 확신하며 틀린 것(굳은 오개념)이 있으면 — 그것(예전과 같다)
+     · 없으면 — **같은 군집에서 2개 이상** 틀린 것만 «먼저 바로잡을 오개념»
+     · 1개만 틀린 군집은 «한 번 헷갈림 · 확인해 보기» 로 가볍게 적는다
+   띠(band) 자체와 시트에 적는 값은 그대로다. */
+function onceMissed(r) { return Object.keys(r.clusters || {}).filter(function (c) { return ((r.clusters[c] || {}).misc || 0) === 1; }); }
+function onceMissedHTML(list) {
+  if (!list.length) return "";
+  return '<div style="margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 13px;background:var(--paper-2)"><div style="font-size:12px;font-weight:600;color:var(--amber);margin-bottom:4px">한 번 헷갈린 개념 \u00b7 확인해 보기</div><div style="font-size:12px;color:var(--muted);margin-bottom:4px">틀린 답이 하나뿐이라 굳은 오개념으로 보지는 않습니다. 실수였는지 한 번만 짚어 보세요.</div>' + list.slice(0, 4).map(function (c) { var C = CLUSTERS[c] || {}; return C.nm ? '<div style="font-size:13px;color:var(--ink-2);margin:5px 0"><b>' + esc(C.nm) + '</b> \u2014 ' + esc(C.key || "") + lecLinkHTML(C) + '</div>' : ""; }).join("") + '</div>';
+}
 function misconceptionDetailHTML(r) {
-  var ent = topEntrenched(r);
+  var ent = topEntrenched(r), once = onceMissed(r);
   if (!ent.length) {
-    var soft = Object.keys(r.clusters || {}).filter(function (c) { return /교정|흔들/.test((r.clusters[c] || {}).band); }).slice(0, 2);
-    if (!soft.length) return '<p style="font-size:13px;color:var(--emerald);margin:12px 0 0">큰 오개념 없이 개념 직관이 안정적입니다. 강점 심화로 바로 진입할 수 있습니다.</p>';
-    ent = soft.map(function (c) { return { cluster: c, label: (CLUSTERS[c] || {}).nm || c }; });
+    var soft = Object.keys(r.clusters || {}).filter(function (c) { return ((r.clusters[c] || {}).misc || 0) >= 2; });
+    soft.sort(function (a, b) { return (r.clusters[b].misc / r.clusters[b].total) - (r.clusters[a].misc / r.clusters[a].total); });
+    soft = soft.slice(0, 2);
+    if (!soft.length) return (once.length ? '<p style="font-size:13px;color:var(--emerald);margin:12px 0 0">굳은 오개념은 보이지 않습니다.</p>' + onceMissedHTML(once) : '<p style="font-size:13px;color:var(--emerald);margin:12px 0 0">큰 오개념 없이 개념 직관이 안정적입니다. 강점 심화로 바로 진입할 수 있습니다.</p>');
+    ent = soft.map(function (c) { return { cluster: c, label: (CLUSTERS[c] || {}).nm || c, nMiss: r.clusters[c].misc, nOf: r.clusters[c].total }; });
   }
   return '<div style="margin-top:14px"><div style="font-size:12px;font-weight:600;color:var(--rose);margin-bottom:2px">먼저 바로잡을 오개념</div>' + ent.map(function (e) {
     var C = CLUSTERS[e.cluster] || {}; if (!C.nm) return "";
     var resp = "";
-    if (e.pick && !e.correctPick) { resp = '「' + esc(e.pick) + '」 쪽이 맞다고 응답했습니다' + (e.conf >= 4 ? ' — 그것도 꽤 확신하며.' : '.'); }
+    if (e.pick && !e.correctPick) { resp = '「' + esc(e.pick) + '」 쪽이 맞다고 응답했습니다' + (e.conf >= 3 ? ' — 그것도 꽤 확신하며.' : '.'); }
     else if (e.correctPick && e.viaReason && e.reasonPick) { resp = '답 자체는 맞게 골랐지만, 그 <b>이유로</b> 「' + esc(e.reasonPick) + '」를 선택해 원리 이해가 어긋나 있습니다.'; }
     else if (e.pick) { resp = '「' + esc(e.pick) + '」 쪽으로 응답했습니다.'; }
+    else if (e.nMiss) { resp = '이 개념을 묻는 ' + e.nOf + '문항 가운데 <b>' + e.nMiss + '문항</b>을 오개념 쪽으로 답했습니다.'; }
     var respDiv = resp ? ('<div style="font-size:13px;color:var(--ink-2);margin-top:6px;background:rgba(178,58,107,.06);border-radius:7px;padding:7px 9px"><b style="color:var(--rose)">학생 응답 </b>' + resp + '</div>') : '';
     return '<div style="border:1px solid var(--line);border-left:3px solid var(--rose);border-radius:0 9px 9px 0;padding:11px 13px;margin:8px 0;background:var(--paper-2)">' +
       '<div style="font-family:var(--serif);font-size:14px;color:var(--ink)">' + esc(C.nm) + '</div>' +
       respDiv +
       '<div style="font-size:12px;color:var(--muted);margin-top:6px"><b style="color:var(--ink-2)">왜 이런 오개념이 생기나 </b>' + esc(C.why) + '</div>' +
       '<div style="font-size:13px;color:var(--ink-2);margin-top:5px"><b style="color:var(--emerald)">바른 개념 </b>' + esc(C.corr) + '</div>' +
-      '<div style="font-size:13px;color:var(--ink-2);margin-top:5px"><b style="color:var(--teal-d)">이렇게 고쳐요 </b>' + esc(C.cls) + '</div></div>';
-  }).join("") + '</div>';
+      '<div style="font-size:13px;color:var(--ink-2);margin-top:5px"><b style="color:var(--teal-d)">이렇게 고쳐요 </b>' + esc(C.cls) + '</div>' + lecLinkHTML(C, true) + '</div>';
+  }).join("") + '</div>' + (topEntrenched(r).length ? '' : onceMissedHTML(once.filter(function (c) { return !ent.some(function (x) { return x.cluster === c; }); })));
 }
 function parentFAQHTML(r) {
   var arr = trackScores2(r), top = arr[0], T = TYPES[r.type.code] || {};
@@ -1146,7 +1208,7 @@ function parentFAQHTML(r) {
   function qa(q, a) { return '<div style="border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin:9px 0;background:var(--paper-2)"><div style="font-size:13px;font-weight:600;color:var(--cobalt)"><span style="opacity:.55">학부모 </span>' + esc(q) + '</div><div style="font-size:13px;color:var(--ink-2);line-height:1.74;margin-top:6px"><span style="color:var(--teal-d);font-weight:600">상담 </span>' + a + '</div></div>'; }
   var items = [];
   var _a1 = (nm ? esc(nm) + josa(nm, "은", "는") + " " : "지금 ") + "신호로 보면 <b>" + esc(T.name || r.type.code) + "</b> 유형입니다. ";
-  if (hasFit) { _a1 += "가장 잘 맞는 방향은 <b>" + esc(shortTrack(top.name)) + "</b>(적합도 " + top.fit + "·" + top.level + ")입니다. 이 시기에 기르는 <b>개념 깊이·도전·분석</b>은 과학고·영재고·의대 어디로 가든 공통 토대가 됩니다. " + (yjMsg ? (esc(yjMsg) + ". ") : "") + (olyFit >= 70 ? "올림피아드 적합 신호도 좋아, 대회를 그 역량을 기르는 무대로 삼기에 잘 맞습니다. " : olyFit >= 45 ? "대회(올림피아드)는 그 역량을 기르는 한 길이며, 출전이 목표가 아니어도 준비 과정만으로 도움이 됩니다. " : "") + "한 학교로 못박기보다 여러 길을 함께 열어 두는 편이 이 시기엔 더 유리합니다."; }
+  if (hasFit) { _a1 += trackCallText(r) + "이 시기에 기르는 <b>개념 깊이·도전·분석</b>은 과학고·영재고·의대 어디로 가든 공통 토대가 됩니다. " + (yjMsg ? (esc(yjMsg) + ". ") : "") + (olyFit >= 70 ? "올림피아드 적합 신호도 좋아, 대회를 그 역량을 기르는 무대로 삼기에 잘 맞습니다. " : olyFit >= 45 ? "대회(올림피아드)는 그 역량을 기르는 한 길이며, 출전이 목표가 아니어도 준비 과정만으로 도움이 됩니다. " : "") + "한 학교로 못박기보다 여러 길을 함께 열어 두는 편이 이 시기엔 더 유리합니다."; }
   else { _a1 += "지금은 어느 진학이든 <b>‘적합’ 구간을 향해 다져 가는 단계</b>입니다. 적합도로는 <b>" + esc(shortTrack(top.name)) + "</b>" + josa(shortTrack(top.name), "이", "가") + " 신호가 조금 더 닿아 있지만(적합도 " + top.fit + "·" + top.level + "), 아직 ‘여기가 길이다’라고 할 만큼 또렷하진 않습니다. 그래서 지금은 한 학교를 정하기보다, 목표가 무엇이든 그 바탕이 되는 <b>기초 역량(개념·자신감·심층 습관)</b>을 함께 키우는 것이 우선입니다." + (olyFit >= 60 ? " 올림피아드 준비도 그 역량을 함께 끌어올리는 한 방법입니다." : " 이 기초가 바로 올림피아드로 가는 출발점이라, 여기서부터 다지면 그대로 대회 준비로 이어집니다."); }
   items.push(qa("우리 아이, 어떤 진학을 목표로 잡아야 할까요? 영재고를 노려야 하나요?", _a1));
   items.push(qa("적합도 점수가 생각보다 낮은데, 너무 늦은 걸까요?",
@@ -1167,14 +1229,14 @@ function parentFAQHTML(r) {
 }
 
 function snapshotHTML(r) {
-  var top = trackScores2(r)[0], T = TYPES[r.type.code] || {};
+  var _tc = trackCall(r), top = _tc.top, T = TYPES[r.type.code] || {};
   var cell = function (lab, val, col) { return '<div style="text-align:center;flex:1;min-width:60px"><div style="font-size:11.5px;color:rgba(255,255,255,.55);letter-spacing:.5px">' + lab + '</div><div style="font-family:var(--serif);font-size:16px;color:' + (col || '#fff') + ';margin-top:2px">' + val + '</div></div>'; };
   var stg = function (s) { return (s == null ? '\u2014' : (s === 0 ? '준비' : s + '단계')); };
   var vtag = (r.validity && r.validity.tag) || '\u2014';
   var vcol = vtag === '고신뢰' ? '#7FD8C8' : vtag === '주의' ? '#E5C07B' : '#E58A9E';
   return '<div class="snap" style="background:linear-gradient(135deg,#1C1812 0%,#2E2719 100%);color:#fff;border-radius:14px;padding:17px 19px;margin-bottom:18px">' +
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div style="font-size:11.5px;opacity:.6;letter-spacing:1px">화학 두뇌 유형</div><div style="font-family:var(--serif);font-size:20px">' + esc(T.name || r.type.code) + ' <span style="font-size:13px;opacity:.55">' + esc(r.type.code) + '</span><div style="font-size:11.5px;opacity:.6;letter-spacing:.5px;margin-top:1px">유형 뚜렷함 ' + typeStability(r).conf + '</div></div></div>' +
-    '<div class="snap-track" style="text-align:right"><div style="font-size:11.5px;opacity:.6">' + (top.fit >= 70 ? '추천 방향' : '지금 키울 힘') + '</div><div style="font-family:var(--serif);font-size:16px">' + (top.fit >= 70 ? (esc(shortTrack(top.name)) + ' <span style="font-size:12px;opacity:.7">' + top.fit + '\u00b7' + top.level + '</span>') : esc(snapGrowKey(r))) + '</div></div></div>' +
+    '<div class="snap-track" style="text-align:right"><div style="font-size:11.5px;opacity:.6">' + (top.fit >= 70 ? (_tc.tie ? '가까운 방향 두 갈래' : _tc.edge ? '추천 방향 · 경계' : '추천 방향') : '지금 키울 힘') + '</div><div style="font-family:var(--serif);font-size:16px">' + (top.fit >= 70 ? (_tc.tie ? (esc(shortTrack(top.name)) + ' \u00b7 ' + esc(shortTrack(_tc.second.name))) : (esc(shortTrack(top.name)) + ' <span style="font-size:12px;opacity:.7">' + top.fit + '\u00b7' + top.level + '</span>')) : esc(snapGrowKey(r))) + '</div></div></div>' +
     '<div style="display:flex;gap:6px;margin-top:15px;padding-top:13px;border-top:1px solid rgba(255,255,255,.15)">' +
     cell("흥미", stg(r.interest.stage), '#7FD8C8') + cell("자신감", stg(r.efficacy.stage), '#7FD8C8') + cell("메타인지", stg(r.metacog.stage), '#7FD8C8') + cell("개념직관", (r.concept != null ? r.concept : '\u2014'), '#E5C07B') + cell("신뢰도", vtag, vcol) +
     '</div>' +
@@ -1270,10 +1332,10 @@ function methodologyHTML(r) {
   function row(h, b) { return '<div style="margin:9px 0"><div style="font-size:13px;font-weight:600;color:var(--ink)">' + h + '</div><div style="font-size:12px;color:var(--ink-2);margin-top:2px;line-height:1.6">' + b + '</div></div>'; }
   return '<p style="font-size:12px;color:var(--muted);margin:0 0 8px">이 리포트의 산출 근거와, 지금 ‘확정’인 것과 ‘가정’인 것을 구분합니다.</p>' +
     row("측정 방식", "위계 사다리(Guttman: 단계를 차례로 오르는지 확인) · 강제선택(ipsative: 좋아 보이는 답을 고를 수 없는 양자택일) · 맥락별 분리 측정 · 응답 신뢰도 점검(좋게 보이려는 경향·과대주장·일관성·주의력)을 함께 써서, 정해진 규칙으로 산출합니다.") +
-    row("확정 vs 가정", "이 검사가 실제 실력·결과를 얼마나 정확히 맞히는지(타당도)와 또래 대비 위치 기준(규준)은 <b>아직 확정 전</b>입니다(데이터 누적 필요). 문항 설계의 세부 가정들은 ‘설계 가설’ 단계이며, 학생 100명 이상이 모이면 통계 분석으로 확정하거나 수정합니다.") +
+    row("확정 vs 가정", "이 검사가 실제 실력·결과를 얼마나 정확히 맞히는지(타당도)와 또래 대비 위치 기준(규준)은 <b>아직 확정 전</b>입니다(데이터 누적 필요). 문항 설계의 세부 가정들은 ‘설계 가설’ 단계입니다. 학생 100명이 모이면 문항 정답률 · 사다리 순서 · 축별 신뢰도 · 점검 문턱부터 다시 재어 고치고, 문항 반응 모형 같은 정밀 분석은 수백 명이 필요해 아직 계획 단계입니다.") +
     row("유형 뚜렷함", "네 가지 축을 각각 7문항으로 판정합니다. 4:3처럼 박빙인 축은 ‘박빙’으로 표시하고 양쪽 성향(예: 직관↔분석)을 함께 적어, 한 유형으로 단정하지 않습니다.") +
-    row("진학 트랙", "적합도 가중치는 전문가가 먼저 정해 둔 초기 기준(전문가 사전값)입니다. 합격생의 실제 프로필이 쌓이면 경험적으로 보정됩니다. 지금은 ‘점수’가 아니라 ‘방향’으로 읽어야 합니다.") +
-    row("개념 직관", "밴드(양호/흔들림/교정필요)의 기준선은 경험에 기반한 초기값이며, 데이터가 쌓이면 재보정합니다.") +
+    row("진학 트랙", "적합도 가중치는 전문가가 먼저 정해 둔 초기 기준(전문가 사전값)입니다. 합격생의 실제 프로필이 쌓이면 경험적으로 보정됩니다. 지금은 ‘점수’가 아니라 ‘방향’으로 읽어야 합니다. 양자택일 한 문항이 바뀌면 적합도는 보통 3점, 많게는 4점 움직입니다 — 그래서 1\u00b72위가 3점 이내면 ‘공동’, 70점 선에서 4점 이내면 ‘경계’로 적습니다. 올림피아드(중등 대회) 트랙에는 기본 가산 4점과, 동점일 때 먼저 놓는 규칙이 들어 있습니다(이 진단이 대회 준비 과정에서 쓰이기 때문에 둔 설계 가정입니다).") +
+    row("개념 직관", "밴드(양호/흔들림/교정필요)의 기준선은 경험에 기반한 초기값이며, 데이터가 쌓이면 재보정합니다. 오개념 군집은 2~3문항이라, ‘먼저 바로잡을 오개념’은 확신하며 틀렸거나 같은 군집에서 2문항 이상 틀렸을 때만 띄우고, 1문항만 틀린 것은 ‘한 번 헷갈림’으로 따로 적습니다.") +
     '<p style="font-size:12px;color:var(--muted);font-style:italic;margin:10px 0 0">요약: 이 도구는 ‘검증 가능한 상태’로 설계되어 있고, 데이터가 쌓이면 규준·타당도가 ‘확정’으로 전환됩니다. 과대 해석을 피하고, 응답 신뢰도 표시와 유형 박빙 표시를 함께 보세요.</p>';
 }
 
@@ -1285,12 +1347,12 @@ function homeAction(r){
   return "잘하고 있을 때 무엇을 잘했는지 구체적으로 짚어 인정해 주세요.";
 }
 function summaryHTML(r){
-  var T=(typeof TYPES!=="undefined"&&TYPES[r.type.code])||{}, top=trackScores2(r)[0];
-  var row=function(lab,val,last){return '<div style="display:flex;gap:10px;padding:7px 0'+(last?'':';border-bottom:1px solid var(--line)')+'"><span style="flex:0 0 90px;font-size:12px;color:var(--gold-deep);font-weight:600;letter-spacing:.02em">'+lab+'</span><span style="font-size:13px;color:var(--ink-2);line-height:1.62">'+val+'</span></div>';};
+  var T=(typeof TYPES!=="undefined"&&TYPES[r.type.code])||{}, tc=trackCall(r), top=tc.top, ts=typeStability(r);
+  var row=function(lab,val,last,cls){return '<div'+(cls?' class="'+cls+'"':'')+' style="display:flex;gap:10px;padding:7px 0'+(last?'':';border-bottom:1px solid var(--line)')+'"><span style="flex:0 0 90px;font-size:12px;color:var(--gold-deep);font-weight:600;letter-spacing:.02em">'+lab+'</span><span style="font-size:13px;color:var(--ink-2);line-height:1.62">'+val+'</span></div>';};
   return '<div style="background:linear-gradient(180deg,rgba(201,162,75,.06),transparent);border:1px solid var(--gold-hair);border-radius:12px;padding:4px 16px 12px;margin-bottom:6px">'
     + '<div style="font-family:var(--mono);font-size:11.5px;letter-spacing:.28em;text-transform:uppercase;color:var(--gold-deep);padding:11px 0 3px">한눈에 요약</div>'
-    + row("유형", esc(T.name||r.type.code)+' <span style="font-size:11.5px;color:var(--muted)">('+esc(r.type.code)+')</span>')
-    + (top.fit >= 70 ? row("잘 맞는 방향", '<b>'+esc(shortTrack(top.name))+'</b> <span style="font-size:12px;color:var(--muted)">(적합도 '+top.fit+' \u00b7 '+top.level+')</span><span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px">적합도는 등수가 아니라 지금 신호의 방향입니다</span>') : row("지금 할 일", '뚜렷이 가까운 길이 잡히기 전이라, <b>'+esc(snapGrowKey(r))+'</b>로 토대를 다질 때입니다'))
+    + row("유형", esc(T.name||r.type.code)+' <span style="font-size:11.5px;color:var(--muted)">('+esc(r.type.code)+')</span>'+(ts.weak.length?'<span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px">'+(ts.weak.length===1?esc(ts.weak[0].pair)+' 축이 4:3 처럼 박빙이라, 답 하나로 «'+esc(ts.adjNames[0])+'» 유형이 될 수도 있습니다':'박빙인 축이 '+ts.weak.length+'개라 한 유형으로 단정하지 않고 두 성향이 섞인 모습으로 읽습니다')+'</span>':''))
+    + (top.fit >= 70 ? row("잘 맞는 방향", (tc.tie?('<b>'+esc(shortTrack(top.name))+'</b> \u00b7 <b>'+esc(shortTrack(tc.second.name))+'</b> <span style="font-size:12px;color:var(--muted)">(공동 · '+tc.gap+'점 차)</span>'):('<b>'+esc(shortTrack(top.name))+'</b> <span style="font-size:12px;color:var(--muted)">(적합도 '+top.fit+' \u00b7 '+top.level+(tc.edge?' \u00b7 경계':'')+')</span>'))+'<span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px">적합도는 등수가 아니라 지금 신호의 방향입니다'+((tc.tie||tc.edge)?' \u2014 답 하나에도 바뀔 수 있는 차이입니다':'')+'</span>', false, "aud-no-student") : row("지금 할 일", '뚜렷이 가까운 길이 잡히기 전이라, <b>'+esc(snapGrowKey(r))+'</b>로 토대를 다질 때입니다'))
     + row("집에서 한 가지", esc(homeAction(r)), true)
     + '</div>';
 }
@@ -1305,12 +1367,14 @@ function renderReportV2(r) {
   H += sec("04", "학습 접근 우선순위", "무엇을 먼저 쓰는가 · 순서로 보기", approachHTML(r));
   H += sec("05", "대처 패턴", "행동 시나리오", copingHTML(r));
   H += sec("06", "사고 성향(16유형)", "양자택일 응답 · 꾸미기 어려움", typeIdentityHTML(r) + '<div style="height:1px;background:var(--line);margin:14px 0"></div>' + typeMiniHTML(r) + axisLogicHTML(r));
-  H += sec("07", "진학 트랙 적합도", "여러 갈래 · 점수보다 순위와 구간 중심", trackFitHTML(r));
+  /* aud-no-student: 학생 앱(index.html)은 제출 직후 #report 에 rv-student 를 붙여 이 칸들을 숨긴다(2026-12-10 · kmchc-9).
+     진학 트랙 점수 · 응답 신뢰도(점검 문항이 무엇인지 드러난다) · 학부모 상담 문답 · 방법론은 학부모 리포트에서 본다. */
+  H += sec("07", "진학 트랙 적합도", "여러 갈래 · 점수보다 순위와 구간 중심", trackFitHTML(r), "aud-no-student");
   H += sec("08", "다년 성장 로드맵", "점수가 아니라 궤적", roadmapHTML2(r));
   H += sec("09", "개념 직관·오개념", "보존 / 입자 / 변화", conceptMiniHTML(r) + misconceptionDetailHTML(r));
-  H += sec("10", "응답 신뢰도", "과대응답·부주의 탐지", validityBadge(r));
-  H += sec("11", "학부모 상담 문답", "자주 묻는 질문 · 자가학습 대본", parentFAQHTML(r));
-  H += sec("12", "방법론·한계", "측정 모델과 현재 한계", methodologyHTML(r));
+  H += sec("10", "응답 신뢰도", "과대응답·부주의 탐지", validityBadge(r), "aud-no-student");
+  H += sec("11", "학부모 상담 문답", "자주 묻는 질문 · 자가학습 대본", parentFAQHTML(r), "aud-no-student");
+  H += sec("12", "방법론·한계", "측정 모델과 현재 한계", methodologyHTML(r), "aud-no-student");
   H += '<div style="text-align:center;font-size:11.5px;color:var(--grey);margin:22px 0 4px;letter-spacing:.05em;font-family:var(--serif)">화학 학습 진단</div>';
   return H;
 }
@@ -1346,7 +1410,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
     var errs=OMRCodec.validate(full,SPEC);
     if(errs.length){ st("입력값 오류:\n"+errs.slice(0,10).join("\n"),"err"); return; }
     var answers=OMRCodec.decode(full,SPEC);
-    var META={name:name,grade:grade,demo:(mode==="연습"?1:0),elapsed:99*9,id:makeRid()};
+    var META={name:name,grade:grade,demo:(mode==="연습"?1:0),elapsed:null,id:makeRid()};
     var r=computeV2(answers,META,ITEMS);
     var rep=$("#report"); rep.innerHTML=renderReportV2(r); rep.className="rv-parent";
     $("#reportWrap").style.display="block";
@@ -1370,7 +1434,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
     var name=($("#an").value||"").trim()||"데모";
     var grade=$("#ag").value;
     var ans=demoAnswers();
-    var M2={name:name,grade:grade,demo:1,elapsed:99*9,id:makeRid()};
+    var M2={name:name,grade:grade,demo:1,elapsed:null,id:makeRid()};
     try{
       var r=computeV2(ans,M2,ITEMS);
       var rep=$("#report");rep.innerHTML=renderReportV2(r);rep.className="rv-parent";
@@ -1417,7 +1481,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
   var ans=dec(gid("rsCode").value);
   if(!ans||typeof ans!=="object"){st("백업 코드를 해석하지 못했습니다. 코드 전체를 정확히 붙여 넣었는지 확인해 주세요.","err");return;}
   var grade=$("#ag").value,mode=$("#amode").value;
-  var M2={name:name,grade:grade,demo:(mode==="연습"?1:0),elapsed:99*9,id:makeRid()};
+  var M2={name:name,grade:grade,demo:(mode==="연습"?1:0),elapsed:null,id:makeRid()};
   try{var r=computeV2(ans,M2,ITEMS);var rep=$("#report");rep.innerHTML=renderReportV2(r);rep.className="rv-parent";
    $("#reportWrap").style.display="block";window.__share={id:M2.id,b64:serialize(ans),name:name,grade:grade};send(r,ans,M2);
    st("백업 코드 복원 완료 \u00b7 결과를 구글 시트로 전송했습니다 ("+(mode==="연습"?"연습/데모":"실제")+"). 아래에서 리포트를 확인하세요.","ok");
@@ -1433,7 +1497,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
   function st(m,c){ var s=$("#ld_status"); if(!s)return; s.textContent=m; s.style.whiteSpace="pre-wrap"; s.style.marginTop="10px"; s.style.fontSize="13px"; s.style.lineHeight="1.6"; s.style.color=(c==="err"?"#9a2828":(c==="ok"?"#1c5e3f":"inherit")); }
   var ta=$("#ld_b64"); if(ta){ ta.addEventListener("input",function(){ var n=ta.value.replace(/\s+/g,"").length; var c=$("#ld_cnt"); if(c)c.textContent=n+"자"; }); }
   function render(answers,name,grade){
-    var META={name:name||"학생",grade:grade||"중2",demo:0,elapsed:99*9};
+    var META={name:name||"학생",grade:grade||"중2",demo:0,elapsed:null};
     window.__share={b64:($("#ld_b64").value||"").trim().replace(/\s+/g,""),name:name||"",grade:grade||""};
     var r=computeV2(answers,META,ITEMS);
     var rep=$("#report"); rep.innerHTML=renderReportV2(r); rep.className="rv-parent";

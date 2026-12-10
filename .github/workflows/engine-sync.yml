@@ -57,6 +57,10 @@ jobs:
         run: node tests/engine-sync.js
       - name: 통합 셸이 부르는 명단 창구 · 서버 창구가 성하다
         run: node tests/read-api.js
+      # 2026-12-10 고친 판정(오개념 카드 · 트랙 «공동/경계» · 신뢰도 문구 · 학생 화면 표지 ·
+      # 강의 짝)을 지킨다. 강의 파일이 실제로 있는지는 아래 판 `lectures` 가 본다.
+      - name: 리포트 판정 규칙이 정한 대로다
+        run: node tests/engine-rules.js
       - name: 바깥 글꼴이 첫 화면을 막지 않는다
         run: python3 tools/font_block.py --check
 
@@ -202,3 +206,25 @@ jobs:
       # 「가」 뒤에도 이름을 실은 파일이 올라오면(운영 서버가 옛 판) 빨간불이다.
       - name: 적어 둔 자리 밖에 남의 실명이 없다 · 운영 서버가 이름을 빼고 저장한다
         run: python3 tools/public_names.py --check
+
+  # ── 강의 짝 ─────────────────────────────────────────────────────
+  # 오개념 13군집이 exam 저장소의 개념 강의(lec-NNN-*.html#sNN)로 이어진다(2026-12-10).
+  # 강의 파일 이름이 바뀌거나 지워지면 리포트의 «관련 강의» 가 죽은 링크가 된다 —
+  # exam 저장소에서 lec-*.html 만 받아 실제로 있는지 본다. 없으면 빨간불이다
+  # (REQUIRE_EXAM — 건너뛴 것은 초록이 아니다).
+  lectures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Chemistreal/exam
+          path: _exam
+          sparse-checkout: |
+            lec-*.html
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 리포트가 거는 강의가 exam 저장소에 실제로 있다
+        run: EXAM_DIR=_exam REQUIRE_EXAM=1 node tests/engine-rules.js
