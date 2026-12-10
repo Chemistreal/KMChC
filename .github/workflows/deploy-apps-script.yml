@@ -25,9 +25,16 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             # 건너뛰고도 초록불이면 "배포됐다" 로 읽힌다. 실제로 KMChC 가 그랬다 —
             # 창구를 새로 열고 병합했는데 배포가 안 돼서, 통합 셸의 그 칸이 계속 비어 있었다.
-            echo "::warning title=배포 안 됨::자동배포 미설정 — 이 커밋은 Apps Script 에 반영되지 않았습니다. AUTODEPLOY.md 의 시크릿 3개(CLASPRC_JSON, GAS_SCRIPT_ID, GAS_DEPLOYMENT_ID)를 등록해야 합니다."
-            echo "### ⚠ 배포 안 됨 — 시크릿 미설정" >> "$GITHUB_STEP_SUMMARY"
-            echo "이 커밋의 .gs 변경은 **아직 Apps Script 에 반영되지 않았습니다.**" >> "$GITHUB_STEP_SUMMARY"
+            # ⚠ 그다음엔 **경고(노란 글씨)만 내고 초록으로 끝났다.** 그래서 2026-08-11
+            #   「가」(이름을 파일에서 뺀다)가 넉 달 동안 운영에 안 올라갔고, 그 사이
+            #   제출 14장이 이름을 실은 채 공개 저장소에 쌓였다(2026-12-10 점검).
+            #   경고는 아무도 안 본다. **빨간불로 끝낸다** — .gs 가 바뀌었는데 배포가
+            #   안 됐으면 그것은 실패다.
+            echo "::error title=배포 안 됨::자동배포 미설정 — 이 커밋의 .gs 변경은 Apps Script 에 반영되지 않았습니다. AUTODEPLOY.md 맨 위 «지금 해야 할 일» 을 보세요(편집기에 붙여넣고 새 버전으로 배포 · 또는 시크릿 3개 등록)."
+            echo "### ❌ 배포 안 됨 — 시크릿 미설정" >> "$GITHUB_STEP_SUMMARY"
+            echo "이 커밋의 .gs 변경은 **아직 Apps Script 에 반영되지 않았습니다.** 운영 서버는 옛 판 그대로입니다." >> "$GITHUB_STEP_SUMMARY"
+            echo "선생님이 하실 일: AUTODEPLOY.md 맨 위 «지금 해야 할 일»." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
