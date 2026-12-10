@@ -1398,8 +1398,34 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
     ta.addEventListener("input",function(){ var v=ta.value.replace(/\D/g,""); $("#cnt_"+b).textContent=v.length+" / "+n; $("#wrap_"+b).className="blk"+(v.length===n?" ok":""); });
   });
   function makeRid(){return "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
-  function flatten(r,answers,META){ var ax=r.anxiety.ctx||{}; return { id:META.id||"", ts:new Date().toISOString(), name:META.name||"", grade:META.grade||"", demo:META.demo?1:0, interest_stage:r.interest.stage, efficacy_stage:r.efficacy.stage, metacog_stage:r.metacog.stage, value_intern:r.value.internalize, lean:(r.approach&&r.approach.lean!=null?r.approach.lean:""), approach_top:(r.approach&&r.approach.order&&r.approach.order[0])||"", type:r.type.code, concept:r.concept, intu_cons:r.intu.conservation, intu_part:r.intu.particle, intu_chg:r.intu.change, ax_phenom:ax.phenom, ax_symbol:ax.symbol, ax_quant:ax.quant, ax_lab:ax.lab, ax_general:r.anxiety.general, validity_tag:r.validity.tag, sd:r.validity.sd, overclaim:r.validity.overclaim, inconsistency:r.validity.inconsistency, attentionFail:r.validity.attentionFail?1:0, straightLine:r.validity.straightLine?1:0, tooFast:r.validity.tooFast?1:0, elapsed:r.elapsed, answers:serialize(answers) }; }
-  function send(r,answers,META){ if(!APPS_SCRIPT_URL)return; try{ fetch(APPS_SCRIPT_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(flatten(r,answers,META))}).catch(function(){}); }catch(e){} }
+  function flatten(r,answers,META){ var ax=r.anxiety.ctx||{}; return { id:META.id||"", ts:new Date().toISOString(), name:META.name||"", grade:META.grade||"", demo:META.demo?1:0, interest_stage:r.interest.stage, efficacy_stage:r.efficacy.stage, metacog_stage:r.metacog.stage, value_intern:r.value.internalize, lean:(r.approach&&r.approach.lean!=null?r.approach.lean:""), approach_top:(r.approach&&r.approach.order&&r.approach.order[0])||"", type:r.type.code, concept:r.concept, intu_cons:r.intu.conservation, intu_part:r.intu.particle, intu_chg:r.intu.change, ax_phenom:ax.phenom, ax_symbol:ax.symbol, ax_quant:ax.quant, ax_lab:ax.lab, ax_general:r.anxiety.general, validity_tag:r.validity.tag, sd:r.validity.sd, overclaim:r.validity.overclaim, inconsistency:r.validity.inconsistency, attentionFail:r.validity.attentionFail?1:0, straightLine:r.validity.straightLine?1:0, tooFast:r.validity.tooFast?1:0, elapsed:r.elapsed, answers:serialize(answers), route:META.route||"omr", items_ver:itemsVer(), misc_top:miscTop(r) }; }
+  /* 시트의 «경로 · 문항판 · 굳은오개념» 칸(2026-12-10 · kmchc-10 · kmchc-11). 학생 앱(index.html)과 같은 규칙 —
+     문항판은 화면이 품은 문항 표의 지문이라, 문항이 바뀌면 값이 바뀌어 옛 응답과 섞이지 않는다. */
+  function itemsVer(){ var t=JSON.stringify(ITEMS), h=0x811c9dc5; for(var i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=(h+((h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24)))>>>0; } return "i"+("0000000"+h.toString(16)).slice(-8); }
+  function miscTop(r){ var seen={}, out=[]; (r.entrenched||[]).forEach(function(e){ var nm=((CLUSTERS[e.cluster]||{}).nm||e.label||"").split(" — ")[0]; if(nm&&!seen[nm]){ seen[nm]=1; out.push(nm); } }); return out.slice(0,3).join(" · "); }
+  /* 전송 — 서버 답을 읽는다(2026-12-10 · kmchc-4).
+     예전에는 답을 안 읽는 no-cors 로 던지고 곧바로 «결과를 구글 시트로 전송했습니다» 를 띄웠다. 저장이 안 됐어도
+     그렇게 말했고, 이 화면이 만든 ?id= 링크는 열어 보면 «저장된 리포트를 찾지 못했습니다» 였다(종이 입력 · 백업 코드
+     복원이 모두 이 길이다). 이제
+       · 서버가 {ok:true} 로 답한 뒤에만 «저장됨 ✓» 과 짧은 ?id= 링크를 보인다
+       · 그 전이나 실패하면 응답을 링크 안에 품은 ?d= 링크를 보인다 — 저장과 상관없이 열린다
+       · 실패하면 «다시 보내기» — 같은 ID · 같은 내용으로 다시 보낸다. 서버는 같은 ID 의 같은 응답이면
+         새 줄을 안 만든다(AppsScript guardId_). */
+  var SENDING=null;
+  function send(r,answers,META,label){ if(!APPS_SCRIPT_URL)return; SENDING={body:JSON.stringify(flatten(r,answers,META)),label:label||"채점 완료"}; post(SENDING); }
+  function post(job){
+    st(job.label+" · 시트에 저장하는 중… (확인되기 전까지 아래 링크는 응답을 품은 긴 링크입니다)","");
+    var ctl=("AbortController" in window)?new AbortController():null, to=setTimeout(function(){ try{ if(ctl)ctl.abort(); }catch(e){} },60000);
+    function fail(why){ clearTimeout(to); if(job!==SENDING)return; var s=window.__share; if(s)s.saved=false; if(window.__showShare)window.__showShare();
+      st(job.label+" · ⚠ 시트 저장을 확인하지 못했습니다"+(why?" ("+why+")":"")+". 아래 링크는 응답을 링크 안에 품은 것이라 저장과 상관없이 열립니다. «다시 보내기» 는 같은 ID 로 보냅니다 — 이미 닿았으면 새 줄이 생기지 않습니다.","err"); retryBtn(job); }
+    try{ fetch(APPS_SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:job.body,signal:ctl?ctl.signal:undefined})
+      .then(function(res){ return res.json(); })
+      .then(function(j){ clearTimeout(to); if(job!==SENDING)return; if(!(j&&j.ok)) return fail(j&&j.error);
+        var s=window.__share; if(s){ s.saved=true; if(j.id)s.id=j.id; } if(window.__showShare)window.__showShare();
+        st(job.label+" · 시트에 저장됨 ✓"+(j.dup?" (이미 받은 제출이라 새 줄은 안 만들었습니다)":"")+(j.reissued?" (ID 를 새로 받았습니다)":"")+". 아래 링크를 학부모께 보내면 됩니다.","ok"); })
+      .catch(function(){ fail(); });
+    }catch(e){ fail(); } }
+  function retryBtn(job){ var box=$("#status"); if(!box||!job)return; var b=document.createElement("button"); b.type="button"; b.className="btn ghost"; b.id="resendBtn"; b.textContent="다시 보내기"; b.style.marginTop="8px"; b.addEventListener("click",function(){ post(job); }); box.appendChild(document.createElement("br")); box.appendChild(b); }
   function st(m,c){ var s=$("#status"); s.textContent=m; s.className=c||""; }
   function run(){
     var name=($("#an").value||"").trim(); if(!name){ st("학생 이름을 입력하세요.","err"); return; }
@@ -1414,8 +1440,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
     var r=computeV2(answers,META,ITEMS);
     var rep=$("#report"); rep.innerHTML=renderReportV2(r); rep.className="rv-parent";
     $("#reportWrap").style.display="block";
-    window.__share={id:META.id,b64:serialize(answers),name:name,grade:grade}; send(r,answers,META);
-    st("채점 완료 · 결과를 구글 시트로 전송했습니다 ("+(mode==="연습"?"연습/데모":"실제")+"). 아래에서 리포트를 확인하세요.","ok");
+    window.__share={id:META.id,b64:serialize(answers),name:name,grade:grade}; send(r,answers,META,"채점 완료 ("+(mode==="연습"?"연습/데모":"실제")+")");
     try{ rep.scrollIntoView({behavior:"smooth"}); }catch(e){}
   }
   $("#go").addEventListener("click",run);;(function(){
@@ -1440,8 +1465,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
       var rep=$("#report");rep.innerHTML=renderReportV2(r);rep.className="rv-parent";
       $("#reportWrap").style.display="block";
       window.__share={id:M2.id,b64:serialize(ans),name:name,grade:grade};
-      send(r,ans,M2);
-      st("데모 채점 완료 \u00b7 결과를 구글 시트로 전송했습니다 (구분: 데모/demo=1). 아래에서 리포트를 확인하세요.","ok");
+      send(r,ans,M2,"데모 채점 완료 (구분: 데모/demo=1)");
       try{rep.scrollIntoView({behavior:"smooth"});}catch(e){}
     }catch(e){st("데모 채점 오류: "+(e&&e.message||e),"err");}
   });
@@ -1483,8 +1507,9 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
   var grade=$("#ag").value,mode=$("#amode").value;
   var M2={name:name,grade:grade,demo:(mode==="연습"?1:0),elapsed:null,id:makeRid()};
   try{var r=computeV2(ans,M2,ITEMS);var rep=$("#report");rep.innerHTML=renderReportV2(r);rep.className="rv-parent";
-   $("#reportWrap").style.display="block";window.__share={id:M2.id,b64:serialize(ans),name:name,grade:grade};send(r,ans,M2);
-   st("백업 코드 복원 완료 \u00b7 결과를 구글 시트로 전송했습니다 ("+(mode==="연습"?"연습/데모":"실제")+"). 아래에서 리포트를 확인하세요.","ok");
+   /* 백업 코드는 학생 앱이 만든 것이다 — 학생 앱이 지은 ID(있으면)를 그대로 써서, 사실은 닿았던 제출과 두 줄이 되지 않게 한다 */
+   if(ans&&typeof ans._rid==="string"&&/^r[0-9a-z]{8,24}$/.test(ans._rid))M2.id=ans._rid; M2.route="restore";
+   $("#reportWrap").style.display="block";window.__share={id:M2.id,b64:serialize(ans),name:name,grade:grade};send(r,ans,M2,"백업 코드 복원 ("+(mode==="연습"?"연습/데모":"실제")+")");
    try{rep.scrollIntoView({behavior:"smooth"});}catch(e){}}
   catch(e){st("복원 중 오류: "+(e&&e.message||e),"err");}});
  liveCheck();renderML();
@@ -1555,8 +1580,9 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
   function folder(){ return location.href.replace(/[#?].*$/,"").replace(/[^/]*$/,""); }
   /* 이름·학년은 # 뒤에 싣는다(2026-12-10) — ? 뒤는 GitHub Pages 접속 기록에 남는다 */
   function nameHash(s){ var h=[]; if(s.name)h.push("n="+encodeURIComponent(s.name)); if(s.grade)h.push("g="+encodeURIComponent(s.grade)); return h.length?("#"+h.join("&")):""; }
-  function build(){ var s=window.__share; if(!s) return ""; if(s.id) return folder()+"report.html?id="+encodeURIComponent(s.id)+nameHash(s); if(!s.b64) return ""; return folder()+"report.html?d="+encodeURIComponent(s.b64)+nameHash(s); }
+  function build(){ var s=window.__share; if(!s) return ""; if(s.id&&s.saved) return folder()+"report.html?id="+encodeURIComponent(s.id)+nameHash(s); if(!s.b64) return ""; return folder()+"report.html?d="+encodeURIComponent(s.b64)+nameHash(s); }
   function show(){ var box=document.getElementById("shareBox"); if(!box) return; var u=build(); if(!u){ box.style.display="none"; return; } box.style.display="block"; var inp=document.getElementById("shareUrl"); if(inp) inp.value=u; }
+  window.__showShare=show;
   var rep=document.getElementById("report");
   if(rep){ new MutationObserver(function(){ if(rep.children.length) show(); }).observe(rep,{childList:true}); if(rep.children.length) show(); }
   function ok(m){ var x=document.getElementById("shareMsg"); if(x){ x.textContent=m; setTimeout(function(){x.textContent="";},4500); } }
