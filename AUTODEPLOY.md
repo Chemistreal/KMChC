@@ -1,5 +1,7 @@
 # Apps Script 배포
 
+> **열쇠가 살아 있는지는 매주 월요일 05:47 KST 에 «배포 열쇠 점검» 판이 본다**(2026-12-10 · `.github/workflows/deploy-key.yml`). `clasp deployments` 로 구글에 실제로 묻고, main 의 .gs 가 운영에 올라갔는지도 견준다. 빨간불이면 깃허브가 메일을 보낸다. 열쇠를 다시 넣는 절차는 exam 저장소 [AUTODEPLOY.md](https://github.com/Chemistreal/exam/blob/main/AUTODEPLOY.md) 의 «열쇠가 만료됐을 때» 가 가장 자세하다(시크릿 이름은 이 저장소도 같다).
+
 ## ⚠ 지금 해야 할 일 (2026-12-10) — 운영 서버가 옛 판이다
 
 **선생님만 하실 수 있다.** 구글 계정으로 들어가야 해서 여기(저장소)서는 못 한다.
