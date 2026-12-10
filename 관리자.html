@@ -493,7 +493,7 @@ html{color-scheme:light;-webkit-text-size-adjust:100%}
     if(ds.length!==spec.cells.length){ errs.push("총 자릿수 "+ds.length+" (정답 "+spec.cells.length+")"); return errs; }
     spec.cells.forEach(function(c,i){ var d=parseInt(ds[i],10); if(isNaN(d)||d<1||d>c.max) errs.push((i+1)+"번째 자리 '"+ds[i]+"' 범위(1~"+c.max+") 벗어남 ["+c.id+"/"+c.role+"]"); });
     // mostleast most≠least
-    spec.cells.forEach(function(c,i){ if(c.role==="most"){ var le=spec.cells.findIndex(function(x,j){return j>i&&x.id===c.id&&x.role==="least";}); if(le>=0&&ds[i]===ds[le]){ var _it=(spec.byId&&spec.byId(c.id))||{}; var _oi=parseInt(ds[i],10)-1; var _ot=(_it.set&&_it.set[_oi]!=null)?_it.set[_oi]:("보기 "+ds[i]); var _stem=_it.stem?(""+_it.stem).split("—")[0].trim():(_it.text||c.id); var _bc=spec.cells.filter(function(x){return x.block===c.block;}); var _pm=_bc.indexOf(c)+1, _pl=_bc.indexOf(spec.cells[le])+1; errs.push(c.id+" 「"+_stem+"」 ("+c.block+"블록 "+_pm+"·"+_pl+"번째 자리): ‘가장 나’와 ‘가장 아님’을 같은 보기("+ds[i]+"번 \""+_ot+"\")로 입력했습니다 → 두 자리를 서로 다르게 고쳐 주세요"); } } });
+    spec.cells.forEach(function(c,i){ if(c.role==="most"){ var le=spec.cells.findIndex(function(x,j){return j>i&&x.id===c.id&&x.role==="least";}); if(le>=0&&ds[i]===ds[le]){ var _it=(spec.byId&&spec.byId(c.id))||{}; var _oi=parseInt(ds[i],10)-1; var _ot=(_it.set&&_it.set[_oi]!=null)?_it.set[_oi]:("보기 "+ds[i]); var _stem=_it.stem?(""+_it.stem).split("—")[0].trim():(_it.text||c.id); var _bc=spec.cells.filter(function(x){return x.block===c.block;}); var _pm=_bc.indexOf(c)+1, _pl=_bc.indexOf(spec.cells[le])+1; errs.push(c.id+" 「"+_stem+"」 ("+c.block+"블록 "+_pm+"·"+_pl+"번째 자리): ‘가장 나’와 ‘가장 먼 것’을 같은 보기("+ds[i]+"번 \""+_ot+"\")로 입력했습니다 → 두 자리를 서로 다르게 고쳐 주세요"); } } });
     return errs;
   }
   var api={buildSpec:buildSpec,encode:encode,decode:decode,validate:validate,kindOf:kindOf,BLOCK_ORDER:BLOCK_ORDER};
@@ -520,7 +520,7 @@ function mostleastHTML(it) {
   return '<div class="ml">' + it.set.map(function (s, i) {
     return '<div class="mlrow"><span class="mltext">' + escT(s) + '</span><span class="mlpick">' +
       '<button type="button" class="mlbtn most" data-qid="' + it.id + '" data-role="most" data-i="' + i + '" aria-pressed="false">가장 나</button>' +
-      '<button type="button" class="mlbtn least" data-qid="' + it.id + '" data-role="least" data-i="' + i + '" aria-pressed="false">가장 아님</button></span></div>';
+      '<button type="button" class="mlbtn least" data-qid="' + it.id + '" data-role="least" data-i="' + i + '" aria-pressed="false">가장 먼 것</button></span></div>';
   }).join("") + '</div>';
 }
 function scenarioHTML(it) {
@@ -1489,7 +1489,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
    var m=ml[id],it=m.item||{},set=it.set||[];var stem=((it.stem||id)+"").split("—")[0].trim();
    var mv=d.charAt(m.most)||"",lv=d.charAt(m.least)||"";var coll=mv&&lv&&mv===lv;
    function row(lab,pos,cur,oth){return '<div class="mlrow"><span class="mlrole">'+lab+'</span>'+set.map(function(txt,k){var v=String(k+1),on=cur===v,dis=oth===v;var sh=txt.length>12?txt.slice(0,12)+"…":txt;return '<button type="button" data-pos="'+pos+'" data-v="'+v+'" class="mlb'+(on?" on":"")+(dis?" dis":"")+'"'+(dis?" disabled":"")+' title="'+txt.replace(/"/g,"&quot;")+'">'+v+" "+sh+"</button>";}).join("")+"</div>";}
-   return '<div class="mlitem'+(coll?" coll":"")+'"><div class="mlstem">'+id+" · "+stem+(coll?' <b class="mlwarn">⚠ 같은 보기 — 한쪽을 다른 번호로</b>':"")+"</div>"+row("가장 나",m.most,mv,lv)+row("가장 아님",m.least,lv,mv)+"</div>";}).join("");}
+   return '<div class="mlitem'+(coll?" coll":"")+'"><div class="mlstem">'+id+" · "+stem+(coll?' <b class="mlwarn">⚠ 같은 보기 — 한쪽을 다른 번호로</b>':"")+"</div>"+row("가장 나",m.most,mv,lv)+row("가장 먼 것",m.least,lv,mv)+"</div>";}).join("");}
  var _t=null;function fire(){clearTimeout(_t);_t=setTimeout(function(){liveCheck();renderML();},140);}
  BL.forEach(function(b){var ta=gid("blk_"+b);if(ta)ta.addEventListener("input",fire);});
  box.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("button[data-pos]"):null;if(!b||b.disabled)return;

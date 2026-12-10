@@ -469,10 +469,10 @@ function renderAnswersV2(ans, ITEMS){
       var rows=(it.set||[]).map(function(s,i){
         var isM=(a&&a.most===i), isL=(a&&a.least===i);
         var st=isM?'background:rgba(46,125,91,.10);border-color:var(--emerald);color:var(--ink)':isL?'background:rgba(178,58,107,.09);border-color:var(--rose);color:var(--ink)':DIM;
-        var badge=isM?'<span style="font-size:11.5px;background:var(--emerald);color:#fff;padding:1px 8px;border-radius:999px;margin-left:7px;font-weight:600">가장 나</span>':isL?'<span style="font-size:11.5px;background:var(--rose);color:#fff;padding:1px 8px;border-radius:999px;margin-left:7px;font-weight:600">가장 아님</span>':'';
+        var badge=isM?'<span style="font-size:11.5px;background:var(--emerald);color:#fff;padding:1px 8px;border-radius:999px;margin-left:7px;font-weight:600">가장 나</span>':isL?'<span style="font-size:11.5px;background:var(--rose);color:#fff;padding:1px 8px;border-radius:999px;margin-left:7px;font-weight:600">가장 먼 것</span>':'';
         return '<div style="border:1px solid;border-radius:9px;padding:7px 11px;margin:4px 0;font-size:12.5px;line-height:1.5;'+st+'"><span style="'+((isM||isL)?'font-weight:600':'')+'">'+esc(s)+'</span>'+badge+'</div>';
       }).join("");
-      return qcard(it, rows, "강제선택 (가장 나 / 가장 아님)");
+      return qcard(it, rows, "강제선택 (가장 나 / 가장 먼 것)");
     }
     if(k==="overclaim"){
       var checked=Array.isArray(a)?a:[];

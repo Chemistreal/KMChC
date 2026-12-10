@@ -57,7 +57,7 @@
 - **앱·리포트**: `관리자.html` · `report.html` · `answers.html` · `리포트링크생성기.html` · `리포트_고급_미리보기.html` · `분석_대시보드.html`
 - **백엔드**: `AppsScript_GitHub빠른조회_정리본.gs`(중복 함수 정리본) · `AppsScript_shortid.gs` · `README_빠른조회.md`
 - **이전 PDF**: `검사지_v2.pdf` · `OMR_v2.pdf`
-- **가이드/설계**: `배포가이드_GitHubPages.md` · `결과수집_설치가이드.md` · `화학유형진단_설계서.md` 등
+- **가이드/설계**: `배포가이드_GitHubPages.md` · `화학유형진단_설계서.md` 등 (`결과수집_설치가이드.md` 는 v1 이라 2026-12-10 에 지웠다 — `docs/옛것/README.md`)
 
 ---
 

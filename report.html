@@ -415,7 +415,7 @@ function mostleastHTML(it) {
   return '<div class="ml">' + it.set.map(function (s, i) {
     return '<div class="mlrow"><span class="mltext">' + escT(s) + '</span><span class="mlpick">' +
       '<button type="button" class="mlbtn most" data-qid="' + it.id + '" data-role="most" data-i="' + i + '" aria-pressed="false">가장 나</button>' +
-      '<button type="button" class="mlbtn least" data-qid="' + it.id + '" data-role="least" data-i="' + i + '" aria-pressed="false">가장 아님</button></span></div>';
+      '<button type="button" class="mlbtn least" data-qid="' + it.id + '" data-role="least" data-i="' + i + '" aria-pressed="false">가장 먼 것</button></span></div>';
   }).join("") + '</div>';
 }
 function scenarioHTML(it) {
