@@ -36,6 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: 20
       # 브라우저는 바깥 stylesheet 를 만나면 **그리기를 멈추고 기다린다.**
@@ -49,26 +50,38 @@ jobs:
       #   "재는 것과 막는 것은 다르다" 의 한 칸 앞 — **돌 수 있는 것과 걸어 둔 것은
       #   다르다.** 이 자를 맨 앞에 둬서 그것부터 본다.
       - name: CI 가 부르는 자가 여기서 돌 수 있다
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: python3 tools/ci_deps.py --check
+      # 앞 걸음이 실패하면 뒤 걸음이 통째로 건너뛰어진다 — exam 에서 석 달 동안 88개가 그랬다.
+      # 새 걸음에 if: ${{ !cancelled() }} 가 빠지면 여기서 걸린다(tools/ci_steps.py · 세 저장소 같은 자).
+      - name: 앞 걸음이 실패해도 뒤 걸음이 끝까지 돈다
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: python3 tools/ci_steps.py --check
       # ⚠ 이 판의 **이름**이 «엔진 동기화 검사» 인데, 2026-08-10 에 판을 합치다가
       #   정작 엔진을 맞춰 보는 두 줄이 빠졌다(feb98d5). 넉 달 동안 README 는
       #   "갈라지면 빨간불" 이라 적었고 판은 한 번도 안 불렀다 — 네 화면이 같았던
       #   것은 사람이 손으로 맞췄기 때문이다(2026-12-10 점검에서 찾음).
       #   되살리고, ci_deps.py ④ 가 tests/ 의 검사가 빠지면 빨간불을 내게 했다.
       - name: 네 화면의 채점·리포트 엔진이 같다
+        if: ${{ !cancelled() }}
         run: node tests/engine-sync.js
       - name: 통합 셸이 부르는 명단 창구 · 서버 창구가 성하다
+        if: ${{ !cancelled() }}
         run: node tests/read-api.js
       # 2026-12-10 고친 판정(오개념 카드 · 트랙 «공동/경계» · 신뢰도 문구 · 학생 화면 표지 ·
       # 강의 짝)을 지킨다. 강의 파일이 실제로 있는지는 아래 판 `lectures` 가 본다.
       - name: 리포트 판정 규칙이 정한 대로다
+        if: ${{ !cancelled() }}
         run: node tests/engine-rules.js
       # 분석 파이프라인의 첫 칸(ETL)이 온라인 ↔ 종이(OMR) 응답을 같은 꼴로 펴는가.
       # 예전 --demo 는 /tmp 의 실제 학생 기록을 찾다가 «생략» 으로 조용히 끝났다(2026-12-10).
       - name: 응답 정리(ETL)가 온라인 · 종이를 같은 꼴로 편다 (가상 응답)
+        if: ${{ !cancelled() }}
         run: python3 kmchc_etl.py --items items.json --demo
       - name: 바깥 글꼴이 첫 화면을 막지 않는다
+        if: ${{ !cancelled() }}
         run: python3 tools/font_block.py --check
 
       # ⚠ 아래 넷은 **저장소에 들어와 있는데 판이 한 번도 안 불렀다.** 지어서
@@ -78,38 +91,46 @@ jobs:
       #   넷 다 지금 초록이라(결함 0) 거는 데 걸릴 것이 없다. 값이 없어서가
       #   아니라 **다음에 어긋나는 것**을 잡으려고 건다.
       - name: 화면 전수 검수 (대비 · 글씨 · 뼈대)
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: python3 tools/audit_pages.py --check
       - name: 입력칸에 이름이 붙어 있다
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: python3 tools/input_labels.py --check
       - name: 화면 안 자바스크립트가 안 깨졌다
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: python3 tools/js_syntax.py --check
       # theme.py 는 옷을 **입히는** 자이기도 하지만 --check 로 어긋난 장을
       # 세기도 한다. 입히는 쪽은 사람이 돌리고, 판에서는 재기만 한다.
       - name: 화면이 같은 옷을 입고 있다
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: python3 tools/theme.py --check
       # 성적표 링크는 암호를 묻지 않는다. 그러면 남는 보호막은 주소를 남이
       # 모른다는 것 하나뿐이라, 검색에 잡히면 보호막이 통째로 사라진다.
       - name: 개인 성적 화면이 검색에 열려 있지 않다
+        if: ${{ !cancelled() }}
         run: python3 tools/noindex.py --check
       # 브라우저에 무엇을 남기는지 여태 아무 데도 안 적혀 있었다. 재어 보니
       # 세 칸이고 셋 다 지워도 남의 기록이 안 깨지는 것들이다 — 그 성질을
       # 지킨다. 새 칸이 생기면 "이건 앱 자료가 아니라 이 브라우저의 취향인가"
       # 를 한 번 묻게 하고, 성적·명단으로 보이는 이름은 그 자리에서 막는다.
       - name: 브라우저에 남기는 칸이 적어 둔 것뿐이다
+        if: ${{ !cancelled() }}
         run: python3 tools/store_ledger.py --check
       # 아무 데서도 안 걸리는 화면은 주소를 아는 사람만 열 수 있다. 이런 장은
       # 늘어날 때가 아니라 **지울 때** 생긴다 — 걸던 화면을 지우면 걸리던
       # 장이 그날부터 문이 없다. 지금 0장이고, 0장인 채로 둔다.
       - name: 모든 화면에 문이 있다
+        if: ${{ !cancelled() }}
         run: python3 tools/page_doors.py --check
       # (실명 검사는 따로 선 판 names.yml 로 옮겼다 — 2026-12-10)
       # 이 저장소의 audit_pages 는 아무것도 안 막고 있었다. 잘못 재는 자는
       # 안 재느니만 못하다. 자마다 참·거짓 예시를 붙여 두고 매번 맞히게 한다.
       - name: 자가 참·거짓 예시를 맞힌다
+        if: ${{ !cancelled() }}
         run: python3 tools/lie_check.py --check
       # 네 앱이 다 GitHub Pages 로 나가는데 **거기에 한도가 있다는 것을 아무도
       # 안 재고 있었다**(사이트 1GB · 파일 하나 100MB). 이 한도는 벽에 닿아야
@@ -117,6 +138,7 @@ jobs:
       # 그래서 벽이 아니라 **문턱(700MB)** 에서 켠다. 급하면 지우면 안 될 것을
       # 지우게 되므로, 고를 시간이 남아 있을 때 알린다.
       - name: 배포 한도에 여유가 있다
+        if: ${{ !cancelled() }}
         run: python3 tools/pages_budget.py --check
       # 성적표 링크는 문자로 나가 **휴대폰에서 열린다.** 지금 7장 모두 성하고,
       # 0장인 채로 두려고 건다 — exam 은 처음 재자마자 258장 중 16장이 걸렸다.
@@ -126,17 +148,21 @@ jobs:
       #   났다("실패: playwright 를 찾지 못했다"). 재는 자를 들이면서 그 자가
       #   돌 자리를 안 만든 것이다 — 만들어 놓고 못 돌리면 없는 것과 같다.
       - name: playwright 설치
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: npm install --prefix tests
       - name: chromium 설치
+        if: ${{ !cancelled() }}
         timeout-minutes: 10
         run: npx --prefix tests playwright install --with-deps chromium
       # ⚠ 이 단계는 **playwright 설치보다 앞**에 있었다(2026-08-10 에 찾음).
       #   그러면 자가 '건너뜀' 으로 조용히 0 을 내고 지나간다 — 그림 위 글씨를
       #   여태 아무도 안 재고 있었다는 뜻이다. 건너뛴 것은 초록으로 세지 않는다.
       - name: 그림 위에서도 글씨가 읽힌다 (실제 브라우저)
+        if: ${{ !cancelled() }}
         run: NODE_PATH=tests/node_modules REQUIRE_BROWSER=1 node tests/theme.js
       - name: 휴대폰 폭에서 화면이 옆으로 밀리지 않는다
+        if: ${{ !cancelled() }}
         env:
           REQUIRE_BROWSER: '1'
         run: NODE_PATH=tests/node_modules node tests/narrow.js
@@ -146,6 +172,7 @@ jobs:
       # 성적표 링크는 문자로 나가므로 학원 와이파이 하나만 걸려도 학부모가 빈
       # 화면을 본다. 빠르기만 재면 '글꼴을 빼는 것' 이 만점이라 **오는지**도 잰다.
       - name: 글꼴이 안 와도 첫 그림이 뜬다
+        if: ${{ !cancelled() }}
         env:
           REQUIRE_BROWSER: '1'
         run: NODE_PATH=tests/node_modules node tests/first-paint.js
@@ -155,6 +182,7 @@ jobs:
       # **죽은 줄 모르고 아무 말도 안 하는 것** 둘 다 잡는다. 죽는 방식은
       # 끊김·침묵·오류 셋으로 본다 — 침묵은 화면이 영영 기다릴 수 있다.
       - name: 창구가 죽어도 화면이 뜨고 사정을 말한다
+        if: ${{ !cancelled() }}
         env:
           REQUIRE_BROWSER: '1'
         run: NODE_PATH=tests/node_modules node tests/gate-down.js
@@ -164,33 +192,46 @@ jobs:
       # 한 줄도 안 고쳤다. **이미 보낸 링크(&n= 없음)가 안 깨지는 것**이
       # 이 검사의 첫 줄이다 — 옛 파일에는 이름이 그대로 있어야 한다.
       - name: 이름이 파일이 아니라 링크에 실린다 (옛 링크도 성하다)
+        if: ${{ !cancelled() }}
         env:
           REQUIRE_BROWSER: '1'
         run: NODE_PATH=tests/node_modules node tests/name-in-link.js
       # PDF 저장(2026-10-24) — 인쇄 창이 아니라 파일로 나오는가. 카카오톡 같은 앱 안 브라우저는 인쇄를
       # 막아 단추가 아무 일도 안 했다. 학생 완료 화면 · 학부모 리포트에서 .pdf 를 받아 본다(가상 응답).
       - name: PDF 저장이 파일로 나온다
+        if: ${{ !cancelled() }}
         run: NODE_PATH=tests/node_modules REQUIRE_BROWSER=1 node tests/pdf.js
       # 제출 확인(2026-10-24) — 학생 화면이 «선생님께 전송됨 ✓» / «확인하지 못했어요 + 백업 코드» 를 사실대로
       # 말하고, 한 번만 보낸다. 앱스크립트는 진짜로 안 부른다(가짜 답).
       - name: 제출 결과를 학생 화면에 사실대로 알린다
+        if: ${{ !cancelled() }}
         run: NODE_PATH=tests/node_modules REQUIRE_BROWSER=1 node tests/send.js
       # 이 저장소에는 학생 이름을 **맞춰 보는 자리가 없다.** exam·DT 는 공백을
       # 모두 지워 맞춰 보는데 여기는 안 본다 — 한 아이가 두 사람이 되어도 모른다.
       # 고치는 것은 자료를 옮기는 일이라 선생님이 정할 칸이고, 그때까지 조용하다.
       - name: 학생 이름을 맞춰 보는 규칙이 정한 대로다
+        if: ${{ !cancelled() }}
         run: python3 tools/name_key.py --check
       # ⚠ 이 자는 저장소에 **넣어 놓고 아무 데도 안 걸어 두었다**(2026-08-10).
       #   파일만 있고 CI 도 README 도 안 부르니 없는 것과 같았다 — 이 저장소가
       #   가장 경계하는 "재기만 하고 안 막는" 꼴을 자를 들이면서 다시 만든 셈이다.
       #   흰 종이에 흰 글씨가 되는 자리는 지금 0장이지만 인쇄 규칙이 5장에 있다.
       - name: 종이에서 글자가 사라지지 않는다
+        if: ${{ !cancelled() }}
         run: python3 tools/print_ink.py --check
       # 화면이 사람에게 하는 말 4,404개. 그중 400개가 평가 문장이다 —
       # '개념의 토대가 비교적 단단히 잡혀 있습니다' 같은, 아이가 자기를 보는
       # 방식을 만드는 말이다. 고치지 않고 **줄어드는 것만** 막는다.
       - name: 사람에게 하는 말이 조용히 사라지지 않았다
+        if: ${{ !cancelled() }}
         run: python3 tools/msg_ledger.py --check --quiet
+      # 판 끝 — 무엇이 몇 개 깨졌는지 실행 요약 맨 위에 적는다(판정은 안 한다 · tools/ci_steps.py).
+      - name: 결과 요약
+        if: ${{ always() }}
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_steps.py --summary
 
   # ── 강의 짝 ─────────────────────────────────────────────────────
   # 오개념 13군집이 exam 저장소의 개념 강의(lec-NNN-*.html#sNN)로 이어진다(2026-12-10).
@@ -202,6 +243,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
         with:
           repository: Chemistreal/exam
           path: _exam
@@ -209,7 +251,16 @@ jobs:
             lec-*.html
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: 20
       - name: 리포트가 거는 강의가 exam 저장소에 실제로 있다
+        if: ${{ !cancelled() }}
         run: EXAM_DIR=_exam REQUIRE_EXAM=1 node tests/engine-rules.js
+      # 판 끝 — 무엇이 몇 개 깨졌는지 실행 요약 맨 위에 적는다(판정은 안 한다 · tools/ci_steps.py).
+      - name: 결과 요약
+        if: ${{ always() }}
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_steps.py --summary
