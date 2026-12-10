@@ -1234,11 +1234,33 @@ function methodologyHTML(r) {
     '<p style="font-size:12px;color:var(--muted);font-style:italic;margin:10px 0 0">요약: 이 도구는 ‘검증 가능한 상태’로 설계되어 있고, 데이터가 쌓이면 규준·타당도가 ‘확정’으로 전환됩니다. 과대 해석을 피하고, 응답 신뢰도 표시와 유형 박빙 표시를 함께 보세요.</p>';
 }
 
+/* «집에서 한 가지» (2026-12-10 · kmchc-11 첫 판). 예전에는 세 문장뿐이라 70명 중 47명이 같은 문장
+   («잘하고 있을 때 … 인정해 주세요»)을 받았다. 앞의 두 갈래는 그대로 두고, 그다음은 대처 시나리오 답과
+   가장 약한 신호로 가른다. ⚠ 문장은 선생님이 고르실 첫 판이다 — HOME_TIPS 만 고치면 된다. */
+var HOME_TIPS = {
+  stuck: "막히면 바로 해설을 보기보다 원리를 다시 읽고 5분만 더 붙잡아 보게 해 주세요. 붙잡고 있던 것을 칭찬해 주세요.",
+  blame: "실수했을 때 \u2018운이 나빴다\u2019 대신 \u2018어디서 틀렸나\u2019를 한 줄로 적게 해 주세요.",
+  term: "모르는 용어가 나오면 넘기지 말고 표시해 두었다가 그날 안에 찾아보는 습관을 함께 만들어 주세요.",
+  gaps: "\u2018잘 모르겠다\u2019를 고른 개념이 여럿입니다. 모른다고 솔직히 고른 것을 먼저 인정해 주고, 리포트의 관련 강의를 함께 한 편 보세요.",
+  efficacy: "한 단계 쉬운 문제를 끝까지 풀어 \u2018해냈다\u2019는 경험을 한 주에 두세 번 만들어 주세요.",
+  interest: "부엌\u00b7욕실에서 보이는 화학 현상(끓음\u00b7녹음\u00b7녹슮) 하나를 골라 \u2018왜 그럴까\u2019를 함께 이야기해 보세요.",
+  calm: "틀린 문제를 두고 혼내기보다 \u2018어디서 헷갈렸는지\u2019를 함께 찾아 주세요. 긴장이 낮아야 개념이 들어갑니다.",
+  value: "화학이 어디에 쓰이는지(요리\u00b7약\u00b7배터리) 아이가 스스로 한 가지 찾아 말해 보게 해 주세요.",
+  metacog: "공부를 마치면 \u2018오늘 확실히 안 것 하나 \u00b7 아직 헷갈리는 것 하나\u2019를 말로 정리하게 해 주세요."
+};
 function homeAction(r){
   var ms=(r.metacog&&r.metacog.stage)||0, ord=(r.approach&&r.approach.order)||[];
   var ent=(typeof topEntrenched==="function")?topEntrenched(r):[];
   if(ms<=1||ord[0]==="surface") return "문제를 풀고 나면 \u2018왜 그렇게 되는지\u2019 한 줄씩 적게 해 주세요.";
   if(ent&&ent.length) return "\u2018"+ent[0].label+"\u2019 개념을 일상 예나 간단한 실험으로 다시 짚어 주세요.";
+  var cp=(r.coping&&r.coping.byItem)||{}, S=sigVals2(r);
+  if(cp["D-SC1"]==="lookup") return HOME_TIPS.stuck;
+  if(cp["D-SC2"]==="external") return HOME_TIPS.blame;
+  if(cp["D-SC3"]==="skip") return HOME_TIPS.term;
+  if((r.gaps||[]).length>=3) return HOME_TIPS.gaps;
+  var low=[["efficacy",S.efficacy],["interest",S.interest],["calm",S.calm],["value",S.value]].filter(function(x){return x[1]<45;}).sort(function(a,b){return a[1]-b[1];})[0];
+  if(low) return HOME_TIPS[low[0]];
+  if(ms===2) return HOME_TIPS.metacog;
   return "잘하고 있을 때 무엇을 잘했는지 구체적으로 짚어 인정해 주세요.";
 }
 function summaryHTML(r){

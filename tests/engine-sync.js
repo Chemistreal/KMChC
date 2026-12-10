@@ -122,6 +122,18 @@ let auto = 0;
   });
 });
 
+/* ── answers.html 의 CLUSTERS ──
+   해설 화면은 엔진을 통째로 품지 않지만, 개념 문항의 «바른 개념 · 관련 강의» 를 보이려고
+   CLUSTERS 를 옮겨 왔다(2026-12-10). 리포트와 다른 말을 하면 안 된다. */
+{
+  checked++;
+  const a = extract(readFile('answers.html'), 'CLUSTERS');
+  if (a == null || norm(a) !== norm(extract(srcs[ref], 'CLUSTERS') || '')) {
+    console.log('  FAIL CLUSTERS — answers.html ↔ ' + ref + ' 다름(해설 화면의 «바른 개념» 이 리포트와 갈라졌다)');
+    fail++;
+  }
+}
+
 /* ── 문항 표: 화면에 박힌 ITEMS 와 items_LIVE.json · items.json 이 같은 문항인가 ──
    문항이 바뀌면 고칠 자리가 화면 다섯 + JSON 둘이다. 2026-12-10 에 재어 보니
    items.json 의 D-ML2~4 머리말이 옛 말(«가장 나 / 가장 아님»)로 남아 있었다 —

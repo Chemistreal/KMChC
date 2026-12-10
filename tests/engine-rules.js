@@ -14,6 +14,7 @@
         않는다). 시간이 없으면 과속을 판정하지 않는다. 문구는 원인별로 고른다.
         «고신뢰» 는 «모든 결과를 안심하고 신뢰» 라고 하지 않는다.
      ④ 학생 화면(kmchc-9) — 학부모용 네 칸에 aud-no-student 표지가 붙는다.
+     ⑥ 해설 화면(kmchc-11) — 개념 문항에 맞음 / 헷갈림 / 아직 모름과 바른 개념.
      ⑤ 강의 짝(journey-7) — 13군집 모두 강의가 있고, 꼴이 맞는다.
         EXAM_DIR(exam 저장소 체크아웃)이 있으면 그 파일 · 절(#sNN)이 실제로 있는지 본다.
         REQUIRE_EXAM=1 이면 EXAM_DIR 이 없을 때 빨간불 — 건너뛴 것은 초록이 아니다.
@@ -152,6 +153,35 @@ console.log('\n── 오개념 군집마다 강의가 있다 ──');
   } else {
     console.log('  (EXAM_DIR 없음 — 강의 파일이 실제로 있는지는 판 «강의 짝» 이 본다)');
   }
+}
+
+/* ── ⑦ «집에서 한 가지»(kmchc-11) — 세 문장에서 열두 갈래로 ── */
+console.log('\n── «집에서 한 가지» 가 학생마다 갈린다 ──');
+{
+  const mk = o => Object.assign({ metacog: { stage: 3 }, approach: { order: ['deep'], tally: {} }, entrenched: [], gaps: [], coping: { byItem: {} },
+    type: { axes: {} }, anxiety: { ctx: {} }, interest: { stage: 3 }, efficacy: { stage: 3 }, value: { internalize: 80 }, concept: 90 }, o);
+  chk('막혔을 때 «해설 먼저» → 붙잡아 보기', E.homeAction(mk({ coping: { byItem: { 'D-SC1': 'lookup' } } })) === E.HOME_TIPS.stuck);
+  chk('실수를 «운 탓» → 어디서 틀렸나 적기', E.homeAction(mk({ coping: { byItem: { 'D-SC2': 'external' } } })) === E.HOME_TIPS.blame);
+  chk('자신감이 가장 낮으면 → 작은 성공', E.homeAction(mk({ efficacy: { stage: 1 } })) === E.HOME_TIPS.efficacy);
+  chk('굳은 오개념이 있으면 예전처럼 그 개념부터', /개념을 일상 예나/.test(E.homeAction(mk({ entrenched: [{ cluster: 'dissolve', label: '소멸' }] }))));
+  chk('걸리는 것이 없으면 예전 문장(인정해 주세요)', /인정해 주세요/.test(E.homeAction(mk({}))));
+}
+
+/* ── ⑥ 해설 화면(kmchc-11) — 개념 문항에 맞음 / 헷갈림 / 아직 모름 ── */
+console.log('\n── 해설 화면이 개념 문항의 맞음 · 헷갈림을 말한다 ──');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'answers.html'), 'utf8');
+  const blk = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(b => /function renderAnswersV2/.test(b))[0];
+  const ctx = { console, Math, JSON, String, Number, Object, Array };
+  vm.createContext(ctx); vm.runInContext(blk, ctx);
+  const C1 = E.ITEMS.filter(it => it.block === 'C' && it.t2 && it.t2.some(o => o.m))[0];
+  const key = C1.t1.findIndex(o => o.key), wrong = C1.t1.findIndex(o => !o.key && !o.u), unsure = C1.t1.findIndex(o => o.u);
+  const okR = C1.t2.findIndex(o => !o.m), badR = C1.t2.findIndex(o => o.m);
+  const card = a => { const h = ctx.renderAnswersV2({ [C1.id]: a }, [C1]); return h; };
+  chk('맞은 답 · 맞은 이유 → «맞음»', />맞음</.test(card({ t1: key, t2: okR })) && !/바른 개념/.test(card({ t1: key, t2: okR })));
+  chk('답은 맞았는데 이유가 오개념 → «헷갈림» + 그 까닭', /헷갈림/.test(card({ t1: key, t2: badR })) && /이유가 어긋났습니다/.test(card({ t1: key, t2: badR })));
+  chk('오답 → «헷갈림» + 바른 개념 + 관련 강의', /헷갈림/.test(card({ t1: wrong, t2: okR })) && /바른 개념/.test(card({ t1: wrong })) && /lec-\d{3}-/.test(card({ t1: wrong })));
+  if (unsure >= 0) chk('«잘 모르겠다» → 오답이 아니라 «아직 모름»', /아직 모름/.test(card({ t1: unsure })) && !/헷갈림/.test(card({ t1: unsure })));
 }
 
 console.log(fail ? `\n${fail}개 실패` : '\n판정 규칙이 정한 대로다.');
