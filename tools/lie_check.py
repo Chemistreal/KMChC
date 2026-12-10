@@ -69,6 +69,34 @@ def J(name):
     return '{"' + 'name' + '":"' + name + '"}'
 
 
+def BARE(name, grade='중2'):
+    """따옴표 없는 키 + 학년 — 미리보기가 실명을 품던 꼴. 조립하는 까닭은 J 와 같다."""
+    return '{name:"' + name + '",grade:"' + grade + '"}'
+
+
+def HEAD(name, grade='중2'):
+    """리포트 머리 글 `○○○ 학생 · 중2` 꼴."""
+    return '<b>' + name + ' 학생 · ' + grade + '</b>'
+
+
+def _fake_answers(n, flip):
+    """가상 응답 n문항. 앞에서 flip 개만 값을 바꾼 짝을 함께 돌려준다."""
+    a = {'Q%02d' % i: (i % 5) + 1 for i in range(n)}
+    b = dict(a)
+    for i in range(flip):
+        b['Q%02d' % i] = 9
+    return a, b
+
+
+def b64_hits(flip):
+    """실제 응답(가상) 하나를 알고 있을 때, flip 칸만 다른 b64 를 품은 글이 걸리나."""
+    import base64
+    import json
+    real, copy = _fake_answers(99, flip)
+    blob = base64.b64encode(json.dumps(copy).encode('utf-8')).decode('ascii')
+    return public_names.same_answers('var d="' + blob + '";', {'r': real})
+
+
 CASES = [
     ('audit_pages 대비', contrast_hits, [
         ('어느 바탕에서도 안 읽히는 색은 잡는다',
@@ -124,6 +152,27 @@ CASES = [
          J('홍길동'), []),
         ('자료 칸 밖의 이름은 이 자가 못 본다 — 재는 것과 막는 것은 다르다',
          '<p>강해든 학생의 리포트입니다</p>', []),
+        # 2026-12-10 — 미리보기가 실명을 이 두 꼴로 품고 있었는데 자는 초록이었다.
+        ('따옴표 없는 키라도 학년이 붙어 있으면 잡는다',
+         BARE('강해든'), ['강해든']),
+        ('유형 이름 · 트랙 이름은 사람이 아니다(학년이 안 붙는다)',
+         '{name:"현상 탐험가"},{key:"과학고",name:"과학고",tag:"x"}', []),
+        ('리포트 머리의 «○○○ 학생 · 중2» 를 잡는다',
+         HEAD('강해든'), ['강해든']),
+    ]),
+    # 이름이 없어도 응답 원본이 같으면 그 학생의 것이다. 미리보기는 99문항 중
+    # 98문항이 같았다 — 글자 비교는 한 칸만 달라도 못 잡는다.
+    ('public_names 응답 b64', b64_hits, [
+        ('실제 응답과 같은 b64 를 잡는다', 0, 1),
+        ('한 칸 다른 것도 잡는다(99 중 98)', 1, 1),
+        ('절반이 다르면 남의 것이다 — 안 잡는다', 50, 0),
+    ]),
+    ('public_names 아는 이름', lambda src: sorted(public_names.known_names_in(src, {'강해든'})), [
+        # tests/read-api.js 가 시트 흉내 줄에 실제 이름을 썼다 — 키도 학년도 없다
+        ('키 없이 배열에 든 이름도, report-data 에 있는 이름이면 잡는다',
+         "['r1', 'https://x', '" + '강해든' + "', '2']", ['강해든']),
+        ('더 긴 낱말의 한 조각은 이름이 아니다',
+         '강해든든한', []),
     ]),
 ]
 

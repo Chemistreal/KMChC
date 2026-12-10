@@ -37,9 +37,30 @@
 `report-data/` **말고 다른 곳**에 실명이 나오면 빨간불. ①이 굳었을 때 이 자가
 있었으면 그날 걸렸다. 없으면 여섯 달 뒤에 스무 번째가 조용히 붙는다.
 
-한계 — **자는 자다.** 한글 두세 자를 다 사람 이름으로 볼 수는 없어서, 자료 칸
-이름(`"name"` · `"n"` · `"이름"`)에 든 것만 본다. 그 칸 밖에 적힌 이름은 이
-자가 못 본다. 재는 것과 막는 것은 다르다.
+한계 — **자는 자다.** 한글 두세 자를 다 사람 이름으로 볼 수는 없어서, 사람
+이름이 놓이는 **꼴**만 본다. 그 꼴 밖에 적힌 이름은 이 자가 못 본다. 재는 것과
+막는 것은 다르다. 지금 보는 꼴은 넷이다.
+
+  ① 자료 칸 `"name"` · `"n"` · `"이름"` 에 든 값
+  ② 따옴표 없는 키 `name:"…"` 바로 뒤에 학년(`grade:"중2"`)이 붙은 것
+  ③ 화면 글 `○○○ 학생 · 중2`
+  ④ **응답 원본(b64)** 이 report-data 의 실제 응답과 90% 넘게 같은 것
+  ⑥ report-data 에 실린 이름이 다른 파일에 **낱말로** 나오는 것(꼴과 상관없이)
+
+⚠ ②~④ 는 2026-12-10 에 더했다. 점검에서 리포트_고급_미리보기.html 과
+  배포전점검.js 가 실제 학생 둘의 이름·응답을 **따옴표 없는 키 · 화면 글 ·
+  b64** 로 품고 있었는데, ① 만 보던 이 자는 "적어 둔 자리 밖에는 실명이 없다" 로
+  초록을 냈다. 이름을 b64 안에 넣으면 이름 칸이 없어도 그 학생의 응답은 그대로다 —
+  그래서 ④ 는 이름이 아니라 **응답**으로 맞춘다.
+
+그리고 report-data/ 안에서도 하나를 더 본다 —
+  ⑤ 선생님이 「가」로 정한 날(2026-08-11) **뒤에** 이름을 싣고 올라온 옛 꼴(v1)
+     파일. 저장소의 .gs 는 그날 고쳐졌는데 운영 Apps Script 가 옛 판으로 남아,
+     그 뒤 제출이 모두 이름을 실은 채 올라왔다. 새 꼴(v2)이 한 장도 없으니 v2 만
+     보던 자는 볼 것이 없어 초록이었다. ⑤ 는 **가장 최근 파일**이 여전히 옛
+     꼴이면 빨간불이다 — 운영 서버가 아직 옛 판이라는 뜻이다. 이미 올라온 파일은
+     **지우지 않고 세기만** 한다(이미 보낸 링크가 읽는다 · 「나」와 같은 물음이라
+     선생님이 정한다).
 
     python3 tools/public_names.py           # 어디에 몇 명이 실려 있나
     python3 tools/public_names.py --check   # 적어 둔 자리 밖에 실명이 나오면 빨간불
@@ -58,6 +79,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #   둘이라 손으로 갈라 적어 두신 것인데, 갈라 적을 만큼 신경 쓴 이름일수록
 #   이 자한테서 숨는 꼴이었다. 그래서 **값 앞머리의 한글만** 본다.
 NAME = re.compile(r'"(?:n|name|이름)"\s*:\s*"\s*([가-힣]{2,4})(?![가-힣])')
+# ② 따옴표 없는 키. 그냥 `name:"…"` 만 보면 유형 이름(`name:"현상 탐험가"`)·
+#   트랙 이름(`name:"과학고"`)이 줄줄이 걸린다 — 시끄러운 자는 아무도 안 본다.
+#   사람 이름은 **학년과 붙어 다닌다.** 미리보기가 그랬다: `{name:"…",grade:"중2"}`.
+NAME_BARE = re.compile(r'(?<![\w$"\'])(?:n|name|이름)\s*:\s*["\']\s*([가-힣]{2,4})'
+                       r'(?![가-힣])[^"\'\n]{0,12}["\']\s*,\s*["\']?(?:g|grade|학년)["\']?\s*:'
+                       r'\s*["\'](?:초|중|고)\d')
+# ③ 화면 글. 리포트 머리의 `○○○ 학생 · 중2` 꼴.
+NAME_TEXT = re.compile(r'([가-힣]{2,4}) 학생 · (?:초|중|고)\d')
+# ④ 응답 원본 b64. data:…;base64, 그림은 뺀다.
+B64 = re.compile(r'(?<!base64,)(?<![A-Za-z0-9+/])([A-Za-z0-9+/]{400,}={0,2})')
 
 # 실명이 있어도 되는 자리와 **까닭.** 비워 두면 이 자는 늘 빨간불이고,
 # 늘 빨간불이면 아무도 안 본다.
@@ -76,6 +107,8 @@ ALLOWED = {
 NOT_A_PERSON = {
     '홍길동', '김철수', '이영희',            # 예시로 쓰는 이름
     '가상',                                  # 시험(tests/send.js · pdf.js)의 가상 학생 — 사람 이름이 아니다
+    '테스트', '테스트갑', '가나중',          # .gs 의 testWrite · tests/read-api.js 의 가짜 학생
+    '데모', '샘플학생',                      # report-data 에 시험 제출로 남은 «이름». 화면 낱말이기도 하다
     '문제지', '안내문', '오답노트', '해설', '챌린지', '일반화학',
 }
 
@@ -106,13 +139,95 @@ def names_in(src):
     """이 글의 자료 칸에 실려 있다고 자가 보는 사람 이름들.
 
     tools/lie_check.py 가 이 함수에 참·거짓 예시를 먹인다. 위에 적어 둔 두 번의
-    실수(사람을 용어로 삼킨 것 · 괄호 붙은 이름을 못 본 것)가 거기 박혀 있다."""
-    return {n for n in NAME.findall(src) if n not in NOT_A_PERSON}
+    실수(사람을 용어로 삼킨 것 · 괄호 붙은 이름을 못 본 것)와 2026-12-10 의
+    세 번째(따옴표 없는 키 · 화면 글을 못 본 것)가 거기 박혀 있다."""
+    got = set(NAME.findall(src)) | set(NAME_BARE.findall(src)) | set(NAME_TEXT.findall(src))
+    return {n for n in got if n not in NOT_A_PERSON}
+
+
+def _decode_answers(b):
+    """b64 한 덩이를 응답 사전으로 풀어 본다. 못 풀면 None."""
+    import base64
+    import json
+    try:
+        raw = base64.b64decode(b + '=' * (-len(b) % 4))
+        j = json.loads(raw.decode('utf-8'))
+    except Exception:
+        return None
+    if not isinstance(j, dict):
+        return None
+    j = {k: v for k, v in j.items() if not k.startswith('_')}
+    return j if len(j) >= 30 else None
+
+
+def known_answers():
+    """report-data 의 실제 응답들 — {파일: 응답 사전}."""
+    import json
+    out = {}
+    d = os.path.join(ROOT, 'report-data')
+    if not os.path.isdir(d):
+        return out
+    for f in sorted(os.listdir(d)):
+        try:
+            j = json.load(open(os.path.join(d, f), encoding='utf-8'))
+        except Exception:
+            continue
+        a = _decode_answers(str(j.get('answers') or ''))
+        if a:
+            out[f] = a
+    return out
+
+
+def known_names():
+    """report-data 에 실린 이름들(값 앞머리의 한글). ⑥ 에 쓴다."""
+    import json
+    out = set()
+    d = os.path.join(ROOT, 'report-data')
+    if not os.path.isdir(d):
+        return out
+    for f in os.listdir(d):
+        try:
+            j = json.load(open(os.path.join(d, f), encoding='utf-8'))
+        except Exception:
+            continue
+        m = re.match(r'\s*([가-힣]{2,4})(?![가-힣])', str(j.get('name', '')))
+        if m and m.group(1) not in NOT_A_PERSON:
+            out.add(m.group(1))
+    return out
+
+
+def known_names_in(src, names):
+    """⑥ report-data 에 실린 이름이 이 글에 **낱말로** 나오는가(앞뒤가 한글이 아닐 때).
+
+    tests/read-api.js 가 그랬다 — 시험용 시트 줄 `['r1', …, '○○○', '2', …]` 에
+    실제 학생 이름을 썼다. 키도 학년도 없어 ①~③ 은 못 본다. 그래서 꼴이 아니라
+    **이미 아는 이름**으로 맞춘다."""
+    return {n for n in names if re.search(r'(?<![가-힣])' + re.escape(n) + r'(?![가-힣])', src)}
+
+
+def same_answers(src, known, at_least=0.9):
+    """이 글에 박힌 b64 가운데 실제 학생 응답과 **at_least 넘게 같은** 것의 수.
+
+    글자 그대로 같은지가 아니라 **문항별로** 맞춘다. 미리보기에 박혀 있던 것은
+    99문항 중 98문항이 같았다 — 한 칸만 달라도 글자 비교는 못 잡는다."""
+    hits = 0
+    for b in B64.findall(src):
+        a = _decode_answers(b)
+        if not a:
+            continue
+        for k in known.values():
+            common = [q for q in a if q in k]
+            if len(common) >= 30 and sum(1 for q in common if a[q] == k[q]) / len(common) >= at_least:
+                hits += 1
+                break
+    return hits
 
 
 def scan():
-    """파일 → 그 안에서 자료 칸에 실린 사람 이름들."""
+    """파일 → 그 안에서 자료 칸에 실린 사람 이름들(+ 실제 응답과 같은 b64 는
+    `〔응답 b64 N개〕` 라는 표지로 함께 센다 — 이름이 없어도 그 학생의 것이다)."""
     hits = {}
+    known = kn = None
     for f in tracked():
         if f.endswith(SKIP_EXT) or f.startswith('node_modules/'):
             continue
@@ -121,6 +236,16 @@ def scan():
         except OSError:
             continue
         ns = names_in(s)
+        if not allowed_for(f):
+            if kn is None:
+                kn = known_names()
+            ns = set(ns) | known_names_in(s, kn)
+        if not allowed_for(f) and B64.search(s):
+            if known is None:
+                known = known_answers()
+            n = same_answers(s, known)
+            if n:
+                ns = set(ns) | {'〔응답 b64 %d개〕' % n}
         if ns:
             hits[f] = ns
     return hits
@@ -158,6 +283,44 @@ def v2_with_names():
     return bad
 
 
+# 선생님이 「가」로 정한 날의 **다음 날**. 이날부터 저장되는 것은 새 꼴(v2)이어야 한다.
+DECIDED = '2026-08-12'
+
+
+def late_v1():
+    """⑤ 「가」 뒤에 이름을 싣고 올라온 옛 꼴 파일.
+
+    돌려주는 것: (뒤에 올라온 옛 꼴 [(파일, savedAt)], 그중 **가장 최근 새 꼴보다도
+    뒤**인 것). 둘째가 비어 있지 않으면 운영 서버가 아직(또는 다시) 옛 판이다.
+
+    ⚠ 2026-12-10 점검에서 찾았다. 저장소의 .gs 는 08-11 에 고쳐졌는데 운영 Apps
+      Script 는 옛 판이라, 그 뒤 제출 열네 장이 모두 이름을 실은 채 공개 저장소에
+      올라왔다. 문서는 "했다", 자는 초록 — v2 가 0장이라 볼 것이 없어서였다.
+      **볼 것이 없어서 초록인 자는 거짓말하는 자다.**
+    지우지 않는다. 이미 보낸 링크가 이 파일을 읽고(옛 서버는 주소에 이름을 안
+    싣는다), 이름을 빼는 것은 「나」와 같은 물음이라 선생님이 정한다."""
+    import json
+    d = os.path.join(ROOT, 'report-data')
+    if not os.path.isdir(d):
+        return [], []
+    old, newest_v2 = [], ''
+    for f in sorted(os.listdir(d)):
+        if not f.endswith('.json'):
+            continue
+        try:
+            j = json.load(open(os.path.join(d, f), encoding='utf-8'))
+        except Exception:
+            continue
+        at = str(j.get('savedAt', ''))
+        if str(j.get('source', '')).endswith('-v2'):
+            newest_v2 = max(newest_v2, at)
+            continue
+        if at >= DECIDED and str(j.get('name', '')).strip():
+            old.append((f, at))
+    still = [x for x in old if x[1] > newest_v2]
+    return old, still
+
+
 def allowed_for(path):
     for pre, why in ALLOWED.items():
         if path.startswith(pre):
@@ -187,6 +350,20 @@ def main():
         print('링크에 싣는다" 였다. Apps Script 의 saveReportJsonToGithub_ 를 본다.')
         return 1 if check else 0
     print('  새로 쌓이는 파일(v2)  이름 없음 — 이름은 링크에 실린다')
+
+    late, still = late_v1()
+    if late:
+        print('\n「가」(2026-08-11) 뒤에 이름을 싣고 올라온 옛 꼴(v1) 파일 — %d장' % len(late))
+        print('  처음 %s · 마지막 %s' % (min(x[1] for x in late)[:10], max(x[1] for x in late)[:10]))
+        print('  지우지 않는다 — 이미 보낸 링크가 읽는다. 이름을 뺄지는 「나」와 같은')
+        print('  물음이라 선생님이 정한다(docs/공개된-이름.md).')
+    if still:
+        print('\n⚠ 가장 최근에 올라온 파일이 아직 **옛 꼴(v1 · 이름 있음)** 이다 — %d장이' % len(still))
+        print('  새 꼴(v2) 이 마지막으로 올라온 뒤에 왔다. **운영 Apps Script 가 옛 판이다.**')
+        print('  저장소의 .gs 를 배포해야 한다 → AUTODEPLOY.md 「지금 해야 할 일」.')
+        if check:
+            print('\nFAIL')
+            return 1
 
     if not bad:
         print('\n적어 둔 자리 밖에는 실명이 없다.')
