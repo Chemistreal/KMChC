@@ -516,7 +516,9 @@ function renderAnswersV2(ans, ITEMS){
  var APPS_SCRIPT_URL="https://script.google.com/macros/s/AKfycbxdD_pKlNZaHyce2mUsDcmTspMW4uh--wOr3MggvDABEDs7n64re6DLYEVOlh8ANE9-/exec";
  var DATA_DIR="report-data";
  var p=new URLSearchParams(location.search);
- var id=p.get("id")||"", d=p.get("d")||"", nm=p.get("n")||"", gr=p.get("g")||"";
+ /* 이름·학년은 주소 # 뒤를 먼저 읽는다(2026-12-10) — ? 뒤는 링크를 열 때마다 GitHub Pages 서버로 가고 접속 기록에 남는다. # 뒤는 브라우저 밖으로 안 나간다. 이미 나간 ?n= 링크도 그대로 읽는다. */
+ var hp=new URLSearchParams(String(location.hash||"").replace(/^#/,""));
+ var id=p.get("id")||"", d=p.get("d")||"", nm=hp.get("n")||p.get("n")||"", gr=hp.get("g")||p.get("g")||"";
  try{ nm=decodeURIComponent(nm); }catch(e){}
  try{ gr=decodeURIComponent(gr); }catch(e){}
  var rep=document.getElementById("report"), hn=document.getElementById("repName");
@@ -530,7 +532,7 @@ function renderAnswersV2(ans, ITEMS){
   if(name&&hn) hn.textContent=name+" 학생"+(grade?(" · "+grade):"");
   if(name) document.title=name+" 학생 · 문항별 응답";
   /* 위와 같다 — 이름을 주소에 싣고 다닌다. */
-  try{var tr=document.getElementById("toReport"); if(tr)tr.href=id?("report.html?id="+encodeURIComponent(id)+(name?("&n="+encodeURIComponent(name)):"")+(grade?("&g="+encodeURIComponent(grade)):"")):("report.html"+location.search);}catch(e){}
+  try{var tr=document.getElementById("toReport"); if(tr)tr.href=id?("report.html?id="+encodeURIComponent(id)+((name||grade)?("#"+[name?("n="+encodeURIComponent(name)):"",grade?("g="+encodeURIComponent(grade)):""].filter(Boolean).join("&")):"")):("report.html"+location.search+location.hash);}catch(e){}
  }
  function render(ans,name,grade){
   setLinks(name||nm,grade||gr);
@@ -558,7 +560,7 @@ function renderAnswersV2(ans, ITEMS){
    function cleanup(){ try{ delete window[cb]; }catch(e){ window[cb]=null; } if(sc&&sc.parentNode) sc.parentNode.removeChild(sc); clearTimeout(timer); }
    window[cb]=function(res){ if(done)return; done=true; cleanup(); if(!res||!res.ok) reject(new Error((res&&res.error)||"apps_script_not_found")); else resolve(res); };
    var sc=document.createElement("script");
-   sc.src=APPS_SCRIPT_URL+"?action=get&id="+encodeURIComponent(rid)+"&callback="+encodeURIComponent(cb)+"&v="+Date.now();
+   sc.src=APPS_SCRIPT_URL+"?action=get&id="+encodeURIComponent(rid)+(nm?"&hn=1":"")+"&callback="+encodeURIComponent(cb)+"&v="+Date.now();
    sc.onerror=function(){ if(done)return; done=true; cleanup(); reject(new Error("apps_script_load_error")); };
    document.body.appendChild(sc);
   });

@@ -1248,7 +1248,8 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
 
 <script>(function(){
  var p=new URLSearchParams(location.search);
- var d=p.get("d"), nm=p.get("n")||"", gr=p.get("g")||"";
+ var hp=new URLSearchParams(String(location.hash||"").replace(/^#/,""));
+ var d=p.get("d"), nm=hp.get("n")||p.get("n")||"", gr=hp.get("g")||p.get("g")||"";
  try{ nm=decodeURIComponent(nm); }catch(e){}
  try{ gr=decodeURIComponent(gr); }catch(e){}
  var rep=document.getElementById("report"), hn=document.getElementById("repName");

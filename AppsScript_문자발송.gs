@@ -40,15 +40,19 @@ function kmMsgCol_(headers, names) {
   return -1;
 }
 
+/* 이름·학년은 주소의 # 뒤에 싣는다(2026-12-10) — ? 뒤는 링크를 열 때마다 GitHub Pages
+   서버로 가고 접속 기록에 남는다. # 뒤는 브라우저 밖으로 안 나간다. report.html 은
+   # 를 먼저 읽고, 없으면 ? 를 읽는다(이미 나간 ?n= 링크도 그대로 열린다). */
 function kmMsgLink_(shortUrl, id, name, grade) {
   var u = String(shortUrl || '').trim();
   if (u) return u;
   id = String(id || '').trim();
   if (!id) return '';
   u = KM_MSG_REPORT + '?id=' + encodeURIComponent(id);
-  if (name) u += '&n=' + encodeURIComponent(name);
-  if (grade) u += '&g=' + encodeURIComponent(grade);
-  return u;
+  var h = [];
+  if (name) h.push('n=' + encodeURIComponent(name));
+  if (grade) h.push('g=' + encodeURIComponent(grade));
+  return h.length ? (u + '#' + h.join('&')) : u;
 }
 
 /* 결과 탭 값(머리줄 포함)을 받아 문자발송 탭에 쓸 줄들을 낸다. 시트 없이도 시험할 수 있게 떼어 둔다. */

@@ -1251,7 +1251,9 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
  var APPS_SCRIPT_URL="https://script.google.com/macros/s/AKfycbxdD_pKlNZaHyce2mUsDcmTspMW4uh--wOr3MggvDABEDs7n64re6DLYEVOlh8ANE9-/exec";
  var DATA_DIR="report-data";
  var p=new URLSearchParams(location.search);
- var id=p.get("id")||"", d=p.get("d")||"", nm=p.get("n")||"", gr=p.get("g")||"";
+ /* 이름·학년은 주소 # 뒤를 먼저 읽는다(2026-12-10) — ? 뒤는 링크를 열 때마다 GitHub Pages 서버로 가고 접속 기록에 남는다. # 뒤는 브라우저 밖으로 안 나간다. 이미 나간 ?n= 링크도 그대로 읽는다. */
+ var hp=new URLSearchParams(String(location.hash||"").replace(/^#/,""));
+ var id=p.get("id")||"", d=p.get("d")||"", nm=hp.get("n")||p.get("n")||"", gr=hp.get("g")||p.get("g")||"";
  try{ nm=decodeURIComponent(nm); }catch(e){}
  try{ gr=decodeURIComponent(gr); }catch(e){}
  var rep=document.getElementById("report"), hn=document.getElementById("repName");
@@ -1267,7 +1269,7 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
   /* 이름은 이제 파일이 아니라 **주소**에 실린다(공개 저장소라 파일에 안 넣는다).
      그러니 해설로 건너갈 때도 같이 들려 보낸다 — 안 그러면 해설 화면만
      이름을 잃는다. */
-  try{var _ta=document.getElementById("toAnswers"); if(_ta)_ta.href=id?("answers.html?id="+encodeURIComponent(id)+(name?("&n="+encodeURIComponent(name)):"")+(grade?("&g="+encodeURIComponent(grade)):"")):("answers.html"+location.search);}catch(e){}
+  try{var _ta=document.getElementById("toAnswers"); if(_ta)_ta.href=id?("answers.html?id="+encodeURIComponent(id)+((name||grade)?("#"+[name?("n="+encodeURIComponent(name)):"",grade?("g="+encodeURIComponent(grade)):""].filter(Boolean).join("&")):"")):("answers.html"+location.search+location.hash);}catch(e){}
  }
  function render(ans,name,grade){
   setLinks(name||nm,grade||gr);
@@ -1295,7 +1297,8 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
    function cleanup(){ try{ delete window[cb]; }catch(e){ window[cb]=null; } if(sc&&sc.parentNode) sc.parentNode.removeChild(sc); clearTimeout(timer); }
    window[cb]=function(res){ if(done)return; done=true; cleanup(); if(!res||!res.ok) reject(new Error((res&&res.error)||"apps_script_not_found")); else resolve(res); };
    var sc=document.createElement("script");
-   sc.src=APPS_SCRIPT_URL+"?action=get&id="+encodeURIComponent(rid)+"&callback="+encodeURIComponent(cb)+"&v="+Date.now();
+   /* hn=1 — 주소에 이미 이름이 있다. 서버는 «이름을 채워 줘야 했던 링크» 만 센다(ADMIN_TOKEN 을 넣을지 정하는 근거) */
+   sc.src=APPS_SCRIPT_URL+"?action=get&id="+encodeURIComponent(rid)+(nm?"&hn=1":"")+"&callback="+encodeURIComponent(cb)+"&v="+Date.now();
    sc.onerror=function(){ if(done)return; done=true; cleanup(); reject(new Error("apps_script_load_error")); };
    document.body.appendChild(sc);
   });

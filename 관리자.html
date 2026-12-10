@@ -1489,7 +1489,9 @@ if (typeof module !== "undefined") module.exports = { renderReportV2: renderRepo
 
 <script id="shareLinkJS">(function(){
   function folder(){ return location.href.replace(/[#?].*$/,"").replace(/[^/]*$/,""); }
-  function build(){ var s=window.__share; if(!s) return ""; if(s.id) return folder()+"report.html?id="+encodeURIComponent(s.id)+(s.name?("&n="+encodeURIComponent(s.name)):"")+(s.grade?("&g="+encodeURIComponent(s.grade)):""); if(!s.b64) return ""; return folder()+"report.html?d="+encodeURIComponent(s.b64)+(s.name?("&n="+encodeURIComponent(s.name)):"")+(s.grade?("&g="+encodeURIComponent(s.grade)):""); }
+  /* 이름·학년은 # 뒤에 싣는다(2026-12-10) — ? 뒤는 GitHub Pages 접속 기록에 남는다 */
+  function nameHash(s){ var h=[]; if(s.name)h.push("n="+encodeURIComponent(s.name)); if(s.grade)h.push("g="+encodeURIComponent(s.grade)); return h.length?("#"+h.join("&")):""; }
+  function build(){ var s=window.__share; if(!s) return ""; if(s.id) return folder()+"report.html?id="+encodeURIComponent(s.id)+nameHash(s); if(!s.b64) return ""; return folder()+"report.html?d="+encodeURIComponent(s.b64)+nameHash(s); }
   function show(){ var box=document.getElementById("shareBox"); if(!box) return; var u=build(); if(!u){ box.style.display="none"; return; } box.style.display="block"; var inp=document.getElementById("shareUrl"); if(inp) inp.value=u; }
   var rep=document.getElementById("report");
   if(rep){ new MutationObserver(function(){ if(rep.children.length) show(); }).observe(rep,{childList:true}); if(rep.children.length) show(); }

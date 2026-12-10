@@ -24,6 +24,9 @@
         — 이미 학부모 손에 가 있는 링크다. 이게 깨지면 안 된다
      ③ 성적표 ↔ 해설 사이를 오갈 때 **이름을 들고 다닌다**
         (안 그러면 해설 화면만 이름을 잃는다)
+     ④ (2026-12-10 · journey-5) 이름은 주소의 **# 뒤**에 싣는다. ? 뒤는 링크를 열
+        때마다 GitHub Pages 서버로 가고 접속 기록에 남는다. # 뒤는 브라우저 밖으로
+        안 나간다. 새 링크(#n=)도, 이미 나간 링크(?n=)도 이름이 떠야 한다.
 
    ⚠ 파일에 이름이 안 들어가는지 자체는 `tools/public_names.py` 가 잰다.
      여기는 **그렇게 해도 학부모 화면이 성한가**를 본다.
@@ -122,8 +125,21 @@ const server = http.createServer((req, res) => {
     return p;
   }
 
-  console.log('\n── 새 파일(v2, 이름 없음) + 주소에 이름 ──');
-  let p = await open(BASE + 'report.html?id=rtestv2&n=' + encodeURIComponent('강해든') + '&g=중2');
+  const HASH_NAME = u => /#(?:.*&)?n=/.test(u) && !/\?[^#]*[?&]n=/.test(u);   // 이름이 # 뒤에만 있다
+
+  console.log('\n── 새 파일(v2, 이름 없음) + 주소 # 뒤에 이름 (2026-12-10 부터 나가는 꼴) ──');
+  let p = await open(BASE + 'report.html?id=rtestv2#n=' + encodeURIComponent('강해든') + '&g=' + encodeURIComponent('중2'));
+  let r0 = await p.evaluate(() => ({
+    who: (document.getElementById('repName') || {}).textContent || '',
+    toAnswers: (document.getElementById('toAnswers') || {}).href || ''
+  }));
+  chk('# 뒤의 이름으로 학부모 화면에 이름이 뜬다', /강해든/.test(r0.who), `"${r0.who.trim()}"`);
+  chk('해설로 갈 때 이름을 # 뒤에 들고 간다', HASH_NAME(r0.toAnswers),
+      r0.toAnswers.replace(/^https?:\/\/[^/]+\//, '…/'));
+  await p.close();
+
+  console.log('\n── 새 파일(v2, 이름 없음) + 주소 ? 뒤에 이름 (2026-08-11 ~ 12-10 에 나간 꼴) ──');
+  p = await open(BASE + 'report.html?id=rtestv2&n=' + encodeURIComponent('강해든') + '&g=중2');
   let r = await p.evaluate(() => ({
     who: (document.getElementById('repName') || {}).textContent || '',
     title: document.title,
@@ -131,7 +147,7 @@ const server = http.createServer((req, res) => {
   }));
   chk('학부모 화면에 이름이 뜬다', /강해든/.test(r.who), `"${r.who.trim()}"`);
   chk('창 제목에도 이름이 붙는다', /강해든/.test(r.title), true);
-  chk('해설로 갈 때 이름을 들고 간다', /[?&]n=/.test(r.toAnswers),
+  chk('해설로 갈 때 이름을 들고 간다(# 뒤로 옮겨 싣는다)', HASH_NAME(r.toAnswers),
       r.toAnswers.replace(/^https?:\/\/[^/]+\//, '…/'));
   await p.close();
 
@@ -144,13 +160,13 @@ const server = http.createServer((req, res) => {
   await p.close();
 
   console.log('\n── 해설 화면도 같은 규칙인가 ──');
-  p = await open(BASE + 'answers.html?id=rtestv2&n=' + encodeURIComponent('강해든') + '&g=중2');
+  p = await open(BASE + 'answers.html?id=rtestv2#n=' + encodeURIComponent('강해든') + '&g=' + encodeURIComponent('중2'));
   r = await p.evaluate(() => ({
     who: (document.getElementById('repName') || {}).textContent || '',
     toReport: (document.getElementById('toReport') || {}).href || ''
   }));
   chk('해설 화면에 이름이 뜬다', /강해든/.test(r.who), `"${r.who.trim()}"`);
-  chk('성적표로 돌아갈 때도 이름을 들고 간다', /[?&]n=/.test(r.toReport), true);
+  chk('성적표로 돌아갈 때도 이름을 # 뒤에 들고 간다', HASH_NAME(r.toReport), true);
   await p.close();
 
   console.log('\n── 링크를 만드는 곳이 이름을 싣는가 ──');
@@ -164,7 +180,7 @@ const server = http.createServer((req, res) => {
     const i = document.querySelector('#tbody .lk');
     return i ? i.value : '';
   });
-  chk('만들어진 링크에 이름이 실린다', /[?&]n=/.test(made),
+  chk('만들어진 링크에 이름이 # 뒤에 실린다', HASH_NAME(made),
       made.replace(/^https?:\/\/[^/]+\//, '…/'));
   await p.close();
 
