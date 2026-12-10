@@ -48,6 +48,15 @@ jobs:
       - name: CI 가 부르는 자가 여기서 돌 수 있다
         timeout-minutes: 5
         run: python3 tools/ci_deps.py --check
+      # ⚠ 이 판의 **이름**이 «엔진 동기화 검사» 인데, 2026-08-10 에 판을 합치다가
+      #   정작 엔진을 맞춰 보는 두 줄이 빠졌다(feb98d5). 넉 달 동안 README 는
+      #   "갈라지면 빨간불" 이라 적었고 판은 한 번도 안 불렀다 — 네 화면이 같았던
+      #   것은 사람이 손으로 맞췄기 때문이다(2026-12-10 점검에서 찾음).
+      #   되살리고, ci_deps.py ④ 가 tests/ 의 검사가 빠지면 빨간불을 내게 했다.
+      - name: 네 화면의 채점·리포트 엔진이 같다
+        run: node tests/engine-sync.js
+      - name: 통합 셸이 부르는 명단 창구 · 서버 창구가 성하다
+        run: node tests/read-api.js
       - name: 바깥 글꼴이 첫 화면을 막지 않는다
         run: python3 tools/font_block.py --check
 
