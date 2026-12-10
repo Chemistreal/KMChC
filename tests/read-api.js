@@ -61,8 +61,8 @@ console.log('\n── 시트를 읽어 명단을 만든다 ──');
      열 이름이 바뀌면 여기서 걸린다. */
   const HEAD = ['ID', '짧은리포트주소', '시각', '이름', '학년', '구분', '응답원본'];
   const ROWS = [
-    ['r1', 'https://x/report.html?id=r1', new Date(2026, 2, 1), '김서준', '2', '중등', '1,2,3'],
-    ['r2', 'https://x/report.html?id=r2', new Date(2026, 2, 2), '  이하윤 ', '3', '중등', '4,5,6'],
+    ['r1', 'https://x/report.html?id=r1', new Date(2026, 2, 1), '테스트갑', '2', '중등', '1,2,3'],
+    ['r2', 'https://x/report.html?id=r2', new Date(2026, 2, 2), '  가나중 ', '3', '중등', '4,5,6'],
     ['r3', '', '', '', '', '', '7,8,9'],                    // 이름이 없다 — 빼야 한다
   ];
   const sheet = {
@@ -85,7 +85,7 @@ console.log('\n── 시트를 읽어 명단을 만든다 ──');
   ctx.rosterOut_({ callback: 'cb' });
   chk('응답이 정상', out.ok, true);
   chk('이름 없는 줄은 뺀다', out.n, 2);
-  chk('이름 앞뒤 공백을 턴다', out.students.map(s => s.name), ['김서준', '이하윤']);
+  chk('이름 앞뒤 공백을 턴다', out.students.map(s => s.name), ['테스트갑', '가나중']);
   chk('학년을 준다', out.students.map(s => s.grade), ['2', '3']);
   chk('리포트 주소를 준다', out.students[0].link, 'https://x/report.html?id=r1');
   chk('아이디를 준다', out.students[0].id, 'r1');
