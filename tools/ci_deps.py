@@ -197,6 +197,12 @@ def main():
             continue
         if '--check' not in src:
             continue                   # 짓기만 하는 자 — 판에 있을 것이 아니다
+        # 스스로 도는 자가 아니라 **불러 쓰는 표**는 여기 걸 것이 아니다.
+        # `tools/lecture_map.py` 는 강의↔개념 표라 실행 자리가 없는데, 제
+        # 머리말에 «`lecture_quiz.py --check` 가 센다» 고 적었다는 이유로
+        # 걸렸다. 글자가 아니라 **스스로 돌 수 있는가**로 가른다.
+        if "__main__" not in src:
+            continue
         if base not in all_ci:
             idle.append('tools/' + base)
     # ④ `tests/*.js` 도 같다. ⚠ 2026-08-10 에 판을 합치다가 `node tests/engine-sync.js`
@@ -207,7 +213,9 @@ def main():
     #    TESTS_NOT_IN_CI 에 까닭과 함께 적는다.
     for t in sorted(glob.glob(os.path.join(ROOT, 'tests', '*.js'))):
         base = os.path.basename(t)
-        if base in TESTS_NOT_IN_CI:
+        # `_` 로 시작하는 것은 다른 검사가 불러 쓰는 살림살이(흉내·마개)이고
+        # `run.js` 는 검사를 돌리는 판이다 — 혼자서는 검사가 아니다.
+        if base in TESTS_NOT_IN_CI or base.startswith('_') or base == 'run.js':
             continue
         if ('tests/' + base) not in all_ci:
             idle.append('tests/' + base)
